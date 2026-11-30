@@ -1,4 +1,4 @@
-ARG GOOSE_VERSION=v1.60.2
+ARG GOOSE_VERSION=v1.61.1
 
 # Stage 1: Download and extract goose
 # Use alpine for the builder stage because UBI10 requires x86-64-v3 CPU support,
