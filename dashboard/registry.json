@@ -1,0 +1,79 @@
+{
+  "providers": [
+    {
+      "id": "anthropic/claude",
+      "name": "Claude",
+      "publisher": "Anthropic",
+      "description": "Anthropic Claude AI coding assistant for terminal — autonomous coding, debugging, and codebase exploration.",
+      "docsUrl": "https://docs.anthropic.com/claude/reference/getting-started-with-the-api",
+      "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/claudecode-color.svg",
+      "tags": ["Tech-Preview"]
+    },
+    {
+      "id": "google/gemini",
+      "name": "Gemini",
+      "publisher": "Google",
+      "description": "Google Gemini AI assistant for the terminal — chat, code generation, and agentic workflows.",
+      "docsUrl": "https://ai.google.dev/gemini-api/docs/quickstart",
+      "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/geminicli.svg",
+      "tags": ["Tech-Preview"]
+    },
+    {
+      "id": "opencodeai/opencode",
+      "name": "OpenCode",
+      "publisher": "opencode.ai",
+      "description": "Open-source terminal AI coding agent supporting 75+ LLM providers including Claude, GPT, Gemini, and local models.",
+      "docsUrl": "https://opencode.ai",
+      "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/opencode.svg",
+      "tags": ["Tech-Preview"]
+    }
+  ],
+  "tools": [
+    {
+      "providerId": "anthropic/claude",
+      "tag": "next",
+      "name": "Claude Code",
+      "url": "https://claude.ai/code",
+      "binary": "claude",
+      "pattern": "init",
+      "injectorImage": "quay.io/che-incubator/tools-injector/claude-code:next",
+      "envVarName": "ANTHROPIC_API_KEY",
+      "arch": ["amd64", "arm64"]
+    },
+    {
+      "providerId": "google/gemini",
+      "tag": "next",
+      "name": "Gemini CLI",
+      "url": "https://github.com/google-gemini/gemini-cli",
+      "binary": "gemini",
+      "pattern": "bundle",
+      "injectorImage": "quay.io/che-incubator/tools-injector/gemini-cli:next",
+      "envVarName": "GEMINI_API_KEY",
+      "arch": ["amd64", "arm64", "s390x", "ppc64le"],
+      "setupCommand": "mkdir -p \"$HOME/.gemini\"; [ -f \"$HOME/.gemini/projects.json\" ] || echo '{\"projects\":{}}' > \"$HOME/.gemini/projects.json\""
+    },
+    {
+      "providerId": "opencodeai/opencode",
+      "tag": "next",
+      "name": "OpenCode",
+      "url": "https://opencode.ai",
+      "binary": "opencode",
+      "pattern": "init",
+      "injectorImage": "quay.io/che-incubator/tools-injector/opencode:next",
+      "envVarName": "GOOGLE_GENERATIVE_AI_API_KEY",
+      "arch": ["amd64", "arm64"]
+    },
+    {
+      "providerId": "opencodeai/opencode",
+      "tag": "next",
+      "name": "OpenCode (headless)",
+      "url": "https://opencode.ai",
+      "binary": "opencode",
+      "pattern": "bundle",
+      "injectorImage": "quay.io/che-incubator/tools-injector/opencode:next",
+      "envVarName": "GOOGLE_GENERATIVE_AI_API_KEY",
+      "arch": ["s390x", "ppc64le"]
+    }
+  ],
+  "defaultAiProviders": ["anthropic/claude"]
+}

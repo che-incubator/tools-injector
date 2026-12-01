@@ -1,0 +1,115 @@
+#
+# Copyright (c) 2026 Red Hat, Inc.
+# This program and the accompanying materials are made
+# available under the terms of the Eclipse Public License 2.0
+# which is available at https://www.eclipse.org/legal/epl-2.0/
+#
+# SPDX-License-Identifier: EPL-2.0
+#
+name: OpenCode Multiarch Build
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      expire_days:
+        required: false
+        type: string
+        default: '0'
+    secrets:
+      QUAY_USERNAME:
+        required: true
+      QUAY_PASSWORD:
+        required: true
+      QUAY_TOKEN:
+        required: false
+
+env:
+  IMAGE: quay.io/che-incubator/tools-injector/opencode
+
+concurrency:
+  group: opencode-multiarch-${{ inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout source code"
+        uses: actions/checkout@v6
+      - name: "Set up QEMU"
+        uses: docker/setup-qemu-action@v3
+      - name: "Set up Docker Buildx"
+        uses: docker/setup-buildx-action@v3
+      - name: "Docker quay.io Login"
+        uses: docker/login-action@v3
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: "Read OpenCode version"
+        id: version
+        run: echo "value=$(tr -d '[:space:]' < dockerfiles/opencode/VERSION)" >> "$GITHUB_OUTPUT"
+      - name: "Build native amd64/arm64"
+        id: native
+        uses: docker/build-push-action@v6
+        with:
+          context: dockerfiles/opencode
+          file: dockerfiles/opencode/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+          outputs: type=image,name=quay.io/che-incubator/tools-injector/opencode,push-by-digest=true,name-canonical=true,push=true
+      - name: "Build Node headless s390x/ppc64le"
+        id: node
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: dockerfiles/opencode/Dockerfile.node
+          platforms: linux/s390x,linux/ppc64le
+          provenance: false
+          outputs: type=image,name=quay.io/che-incubator/tools-injector/opencode,push-by-digest=true,name-canonical=true,push=true
+      - name: "Smoke test every architecture"
+        env:
+          EXPECTED: ${{ steps.version.outputs.value }}
+          NATIVE_DIGEST: ${{ steps.native.outputs.digest }}
+          NODE_DIGEST: ${{ steps.node.outputs.digest }}
+        run: |
+          for arch in amd64 arm64 s390x ppc64le; do
+            digest="$NATIVE_DIGEST"
+            case "$arch" in s390x|ppc64le) digest="$NODE_DIGEST" ;; esac
+            docker run --rm --platform "linux/$arch" --user 10001 \
+              --read-only --tmpfs /tmp:rw,exec,mode=1777 \
+              -v "$PWD/tests:/validation:ro" \
+              -e "OPENCODE_EXPECTED_VERSION=$EXPECTED" \
+              --entrypoint sh "$IMAGE@$digest" \
+              /validation/opencode-injection-smoke.sh
+          done
+      - name: "Merge into one index"
+        env:
+          TAG: ${{ inputs.tag }}
+          NATIVE_DIGEST: ${{ steps.native.outputs.digest }}
+          NODE_DIGEST: ${{ steps.node.outputs.digest }}
+        run: |
+          docker buildx imagetools create --dry-run \
+            "$IMAGE@$NATIVE_DIGEST" "$IMAGE@$NODE_DIGEST" > index.json
+          jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64", "linux/ppc64le", "linux/s390x"]' index.json
+          docker buildx imagetools create --tag "$IMAGE:$TAG" \
+            "$IMAGE@$NATIVE_DIGEST" "$IMAGE@$NODE_DIGEST"
+      - name: "Set tag expiration"
+        if: inputs.expire_days != '0'
+        continue-on-error: true
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "${{ secrets.QUAY_TOKEN }}" ]; then
+            echo "::warning::QUAY_TOKEN is not set; tag ${TAG} will not expire"
+            exit 0
+          fi
+          EXPIRATION=$(date -u -d "+${{ inputs.expire_days }} days" +%s)
+          curl --fail-with-body --silent --show-error -X PUT \
+            -H "Authorization: Bearer ${{ secrets.QUAY_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"expiration\": ${EXPIRATION}}" \
+            "https://quay.io/api/v1/repository/che-incubator/tools-injector%2Fopencode/tag/${TAG}"

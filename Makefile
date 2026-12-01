@@ -98,7 +98,8 @@ else
 endif
 
 .PHONY: docker-push-%
-docker-push-%: ## Push per-arch images and create manifest list (e.g., make docker-push-opencode)
+docker-push-%: ## Push per-arch images and create manifest list (e.g., make docker-push-goose)
+	@case "$*" in opencode) echo "ERROR: OpenCode is published as one four-architecture index by .github/workflows/opencode-multiarch.yml; a local push would replace it with amd64/arm64 only." >&2; exit 1 ;; esac
 	@echo "Pushing multi-arch image $(IMAGE_REGISTRY)/tools-injector/$*:$(TAG) using $(DOCKER)"
 ifeq ($(DOCKER),docker)
   ifeq ($(BUILDX_AVAILABLE),false)
@@ -124,7 +125,7 @@ else
 endif
 
 .PHONY: docker-%
-docker-%: ## Build and push multi-arch image (shorthand) (e.g., make docker-opencode)
+docker-%: ## Build and push multi-arch image (shorthand) (e.g., make docker-goose)
 	$(MAKE) docker-build-$*
 	$(MAKE) docker-push-$*
 
@@ -136,4 +137,14 @@ docker-%: ## Build and push multi-arch image (shorthand) (e.g., make docker-open
 docker-build-all: $(addprefix docker-build-,$(TOOLS)) ## Build all tool images (multi-arch, no push)
 
 .PHONY: docker-push-all
-docker-push-all: $(addprefix docker-push-,$(TOOLS)) ## Push all tool images (multi-arch)
+docker-push-all: $(filter-out docker-push-opencode,$(addprefix docker-push-,$(TOOLS))) ## Push all tool images except OpenCode (multi-arch)
+	@echo "Skipping OpenCode because .github/workflows/opencode-multiarch.yml publishes its four-architecture index."
+
+# ==============================================================================
+# Dashboard registry
+# ==============================================================================
+
+.PHONY: validate-dashboard-registry
+validate-dashboard-registry: ## Validate dashboard/registry.json against inject-tool/registry.json
+	@python3 scripts/validate-dashboard-registry.py
+	@python3 scripts/test_validate_dashboard_registry.py

@@ -28,8 +28,10 @@
             "name": "opencode-injector",
             "container": {
               "image": "quay.io/che-incubator/tools-injector/opencode:next",
-              "command": ["/bin/cp"],
-              "args": ["/usr/local/bin/opencode", "/injected-tools/opencode"],
+              "command": ["/bin/sh", "-c"],
+              "args": [
+                "case \"$(uname -m)\" in x86_64|amd64|aarch64|arm64) cp /usr/local/bin/opencode /injected-tools/opencode ;; *) echo \"OpenCode native binary is unavailable on $(uname -m); use the Dashboard 'OpenCode (headless)' entry\" >&2; exit 1 ;; esac"
+              ],
               "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
