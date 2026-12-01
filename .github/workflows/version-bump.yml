@@ -411,11 +411,10 @@ jobs:
           open(path, "w").write(text)
           EOF
 
-          EXTRA=""
+          git add "dockerfiles/${TOOL}/VERSION" "dockerfiles/${TOOL}/Dockerfile" "inject-tool/registry.json"
           if [ -f "dockerfiles/${TOOL}/Dockerfile.node" ]; then
-            EXTRA="dockerfiles/${TOOL}/Dockerfile.node"
+            git add "dockerfiles/${TOOL}/Dockerfile.node"
           fi
-          git add "dockerfiles/${TOOL}/VERSION" "dockerfiles/${TOOL}/Dockerfile" ${EXTRA} "inject-tool/registry.json"
           git commit -s -m "bump(${TOOL}): ${CURRENT} → ${LATEST}"
 
           # existing_pr found no open PR on this branch, so overwriting a leftover copy is intended.
