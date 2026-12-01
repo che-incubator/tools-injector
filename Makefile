@@ -145,3 +145,4 @@ docker-push-all: $(addprefix docker-push-,$(TOOLS)) ## Push all tool images (mul
 .PHONY: validate-dashboard-registry
 validate-dashboard-registry: ## Validate dashboard/registry.json against inject-tool/registry.json
 	@python3 scripts/validate-dashboard-registry.py
+	@python3 scripts/test_validate_dashboard_registry.py

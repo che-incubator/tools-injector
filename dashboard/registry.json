@@ -7,9 +7,7 @@
       "description": "Anthropic Claude AI coding assistant for terminal — autonomous coding, debugging, and codebase exploration.",
       "docsUrl": "https://docs.anthropic.com/claude/reference/getting-started-with-the-api",
       "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/claudecode-color.svg",
-      "tags": [
-        "Tech-Preview"
-      ]
+      "tags": ["Tech-Preview"]
     },
     {
       "id": "google/gemini",
@@ -18,31 +16,7 @@
       "description": "Google Gemini AI assistant for the terminal — chat, code generation, and agentic workflows.",
       "docsUrl": "https://ai.google.dev/gemini-api/docs/quickstart",
       "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/geminicli.svg",
-      "tags": [
-        "Tech-Preview"
-      ]
-    },
-    {
-      "id": "block/goose",
-      "name": "Goose",
-      "publisher": "Block",
-      "description": "Open-source AI coding agent by Block — autonomous task execution and code generation.",
-      "docsUrl": "https://github.com/block/goose",
-      "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/goose.svg",
-      "tags": [
-        "Tech-Preview"
-      ]
-    },
-    {
-      "id": "kilocode/kilocode",
-      "name": "Kilo Code",
-      "publisher": "Kilo Code",
-      "description": "AI coding assistant with VS Code extension backend — autonomous coding and task execution.",
-      "docsUrl": "https://kilocode.ai",
-      "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/kilocode.svg",
-      "tags": [
-        "Tech-Preview"
-      ]
+      "tags": ["Tech-Preview"]
     },
     {
       "id": "opencodeai/opencode",
@@ -51,9 +25,7 @@
       "description": "Open-source terminal AI coding agent supporting 75+ LLM providers including Claude, GPT, Gemini, and local models.",
       "docsUrl": "https://opencode.ai",
       "icon": "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@latest/icons/opencode.svg",
-      "tags": [
-        "Tech-Preview"
-      ]
+      "tags": ["Tech-Preview"]
     }
   ],
   "tools": [
@@ -65,7 +37,8 @@
       "binary": "claude",
       "pattern": "init",
       "injectorImage": "quay.io/che-incubator/tools-injector/claude-code:next",
-      "envVarName": "ANTHROPIC_API_KEY"
+      "envVarName": "ANTHROPIC_API_KEY",
+      "arch": ["amd64", "arm64"]
     },
     {
       "providerId": "google/gemini",
@@ -76,27 +49,8 @@
       "pattern": "bundle",
       "injectorImage": "quay.io/che-incubator/tools-injector/gemini-cli:next",
       "envVarName": "GEMINI_API_KEY",
-      "setupCommand": "mkdir -p /tmp/gemini-home/.gemini && echo '{\"projects\":{}}' > /tmp/gemini-home/.gemini/projects.json"
-    },
-    {
-      "providerId": "block/goose",
-      "tag": "next",
-      "name": "Goose",
-      "url": "https://github.com/block/goose",
-      "binary": "goose",
-      "pattern": "init",
-      "injectorImage": "quay.io/che-incubator/tools-injector/goose:next",
-      "envVarName": "GOOSE_API_KEY"
-    },
-    {
-      "providerId": "kilocode/kilocode",
-      "tag": "next",
-      "name": "Kilo Code",
-      "url": "https://kilocode.ai",
-      "binary": "kilo",
-      "pattern": "bundle",
-      "injectorImage": "quay.io/che-incubator/tools-injector/kilocode:next",
-      "envVarName": "KILOCODE_API_KEY"
+      "arch": ["amd64", "arm64", "s390x", "ppc64le"],
+      "setupCommand": "mkdir -p \"$HOME/.gemini\"; [ -f \"$HOME/.gemini/projects.json\" ] || echo '{\"projects\":{}}' > \"$HOME/.gemini/projects.json\""
     },
     {
       "providerId": "opencodeai/opencode",
@@ -106,10 +60,20 @@
       "binary": "opencode",
       "pattern": "init",
       "injectorImage": "quay.io/che-incubator/tools-injector/opencode:next",
-      "envVarName": "OPENCODE_API_KEY"
+      "envVarName": "GOOGLE_GENERATIVE_AI_API_KEY",
+      "arch": ["amd64", "arm64"]
+    },
+    {
+      "providerId": "opencodeai/opencode",
+      "tag": "next",
+      "name": "OpenCode (headless)",
+      "url": "https://opencode.ai",
+      "binary": "opencode",
+      "pattern": "bundle",
+      "injectorImage": "quay.io/che-incubator/tools-injector/opencode:next",
+      "envVarName": "GOOGLE_GENERATIVE_AI_API_KEY",
+      "arch": ["s390x", "ppc64le"]
     }
   ],
-  "defaultAiProviders": [
-    "anthropic/claude"
-  ]
+  "defaultAiProviders": ["anthropic/claude"]
 }
