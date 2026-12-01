@@ -7,6 +7,7 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 | Tool | Pattern | Image | Architectures |
 |------|---------|-------|---------------|
 | opencode | init | `quay.io/che-incubator/tools-injector/opencode:next` | amd64, arm64 |
+| opencode-v2 | init | `quay.io/che-incubator/tools-injector/opencode-v2:next` | amd64, arm64 |
 | goose | init | `quay.io/che-incubator/tools-injector/goose:next` | amd64, arm64 |
 | codex | init | `quay.io/che-incubator/tools-injector/codex:next` | amd64, arm64 |
 | claude-code | init | `quay.io/che-incubator/tools-injector/claude-code:next` | amd64, arm64 |
@@ -17,6 +18,11 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 
 **Init pattern**: Single binary copied to a shared volume via preStart init container.
 **Bundle pattern**: Tool + runtime bundled at `/opt/<tool>/`, copied via init container.
+
+`opencode` continues to track OpenCode v1. The temporary `opencode-v2` entry
+tracks stable v2 releases independently and installs the `opencode-v2` command.
+See the [OpenCode v2 injector](dockerfiles/opencode-v2/README.md) for usage,
+version selection, and the eventual migration back to the canonical entry.
 
 ## Prerequisites
 

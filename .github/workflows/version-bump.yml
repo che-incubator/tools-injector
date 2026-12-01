@@ -20,6 +20,7 @@ on:
         options:
           - ''
           - opencode
+          - opencode-v2
           - goose
           - claude-code
           - kilocode
@@ -59,6 +60,13 @@ jobs:
             source: github
             repo: anomalyco/opencode
             arg_name: OPENCODE_VERSION
+            release_major: '1'
+          # OpenCode keeps GitHub's Latest on v1; discover stable v2 releases separately.
+          - name: opencode-v2
+            source: github
+            repo: anomalyco/opencode
+            arg_name: OPENCODE_V2_VERSION
+            release_major: '2'
           - name: goose
             source: github
             repo: block/goose
@@ -147,8 +155,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_PREFIX: ${{ matrix.tool.tag_prefix }}
+          RELEASE_MAJOR: ${{ matrix.tool.release_major }}
         run: |
-          TAG=$(gh api "repos/${{ matrix.tool.repo }}/releases/latest" --jq '.tag_name')
+          set -o pipefail
+          if [ -n "$RELEASE_MAJOR" ]; then
+            if [[ ! "$RELEASE_MAJOR" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::Invalid release major: '${RELEASE_MAJOR}'"
+              exit 1
+            fi
+            # Latest can intentionally point to another maintained major. Filter stable
+            # vMAJOR.MINOR.PATCH releases, including older pages, then sort numerically.
+            TAG=$(gh api --paginate "repos/${{ matrix.tool.repo }}/releases?per_page=100" \
+              --jq ".[] | select(.draft == false and .prerelease == false) | .tag_name | select(test(\"^v${RELEASE_MAJOR}[.][0-9]+[.][0-9]+$\"))" \
+              | sort -V | tail -n 1)
+          else
+            TAG=$(gh api "repos/${{ matrix.tool.repo }}/releases/latest" --jq '.tag_name')
+          fi
           if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
             echo "::error::Failed to fetch latest release tag for ${{ matrix.tool.repo }}"
             exit 1
@@ -344,8 +366,10 @@ jobs:
           LATEST: ${{ steps.latest.outputs.version }}
         run: |
           CURRENT_BRANCH="bump/${TOOL}-${LATEST}"
-          gh pr list --state open --label "version-bump" --json number,headRefName --jq \
-            ".[] | select(.headRefName | startswith(\"bump/${TOOL}-\")) | select(.headRefName != \"${CURRENT_BRANCH}\") | .number" | \
+          # Match the exact tool in the generated title too: opencode's branch
+          # prefix also matches opencode-v2 and must not close that tool's PRs.
+          gh pr list --state open --label "version-bump" --json number,headRefName,title --jq \
+            ".[] | select(.headRefName | startswith(\"bump/${TOOL}-\")) | select(.title | startswith(\"bump(${TOOL}): \")) | select(.headRefName != \"${CURRENT_BRANCH}\") | .number" | \
           while read -r PR_NUM; do
             echo "Closing outdated PR #${PR_NUM} (superseded by ${TOOL} ${LATEST})"
             gh pr close "${PR_NUM}" --comment "Superseded by bump to ${LATEST}." --delete-branch

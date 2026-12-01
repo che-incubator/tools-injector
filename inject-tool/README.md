@@ -37,7 +37,8 @@ inject-tool remove opencode --hot
 
 | Tool | Pattern | Description |
 |------|---------|-------------|
-| opencode | init | AI coding assistant |
+| opencode | init | OpenCode v1 AI coding assistant (`opencode`) |
+| opencode-v2 | init | OpenCode v2 AI coding assistant (`opencode-v2`) |
 | goose | init | AI developer agent |
 | codex | init | OpenAI's Codex CLI |
 | claude-code | init | Anthropic's CLI for Claude |
@@ -52,6 +53,12 @@ inject-tool remove opencode --hot
 | lola | bundle | Universal AI context package manager (python-build-standalone bundle) |
 
 ## Configuration
+
+OpenCode v1 and v2 have separate injector images and command names. Use
+`inject-tool opencode-v2`, then run `opencode-v2` after the workspace restarts.
+The separate binary name prevents overwriting v1's `opencode`, but does not
+isolate OpenCode's configuration or data. Follow the
+[v2 injector migration notes](../dockerfiles/opencode-v2/README.md) before switching.
 
 | Env Var | Default | Description |
 |---------|---------|-------------|
