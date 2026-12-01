@@ -111,8 +111,10 @@ jobs:
               }
               node_dockerfile = pathlib.Path(f"dockerfiles/{tool}/Dockerfile.node")
               if node_dockerfile.exists():
-                  node_match = re.search(rf"^ARG {arg_name}=(\S+)$", node_dockerfile.read_text(), re.M)
-                  sources["Dockerfile.node ARG"] = node_match.group(1) if node_match else None
+                  node_values = re.findall(rf"^ARG {arg_name}=(\S+)$", node_dockerfile.read_text(), re.M)
+                  sources["Dockerfile.node ARG"] = (
+                      node_values[0] if node_values and all(v == node_values[0] for v in node_values) else None
+                  )
               for where, value in sources.items():
                   if value != expected:
                       failures.append(f"{tool}: {where} is {value!r}, VERSION file says {expected!r}")
