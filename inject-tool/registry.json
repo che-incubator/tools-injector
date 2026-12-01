@@ -6,7 +6,7 @@
       {
         "op": "add",
         "path": "/spec/template/components/-",
-        "value": { "name": "injected-tools", "volume": { "size": "256Mi" } }
+        "value": { "name": "injected-tools", "volume": { "size": "1Gi" } }
       }
     ]
   },
@@ -16,8 +16,9 @@
       "pattern": "init",
       "src": "/usr/local/bin/opencode",
       "binary": "opencode",
+      "version": "v1.19.6",
       "injector": {
-        "memoryLimit": "128Mi"
+        "memoryLimit": "64Mi"
       },
       "patch": [
         {
@@ -29,7 +30,7 @@
               "image": "quay.io/che-incubator/tools-injector/opencode:next",
               "command": ["/bin/cp"],
               "args": ["/usr/local/bin/opencode", "/injected-tools/opencode"],
-              "memoryLimit": "128Mi",
+              "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
             }
@@ -47,8 +48,9 @@
       "pattern": "init",
       "src": "/usr/local/bin/goose",
       "binary": "goose",
+      "version": "v1.61.1",
       "injector": {
-        "memoryLimit": "128Mi"
+        "memoryLimit": "64Mi"
       },
       "patch": [
         {
@@ -60,7 +62,7 @@
               "image": "quay.io/che-incubator/tools-injector/goose:next",
               "command": ["/bin/cp"],
               "args": ["/usr/local/bin/goose", "/injected-tools/goose"],
-              "memoryLimit": "128Mi",
+              "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
             }
@@ -78,8 +80,9 @@
       "pattern": "init",
       "src": "/usr/local/bin/claude",
       "binary": "claude",
+      "version": "2.1.332",
       "injector": {
-        "memoryLimit": "128Mi"
+        "memoryLimit": "64Mi"
       },
       "patch": [
         {
@@ -91,7 +94,7 @@
               "image": "quay.io/che-incubator/tools-injector/claude-code:next",
               "command": ["/bin/cp"],
               "args": ["/usr/local/bin/claude", "/injected-tools/claude"],
-              "memoryLimit": "128Mi",
+              "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
             }
@@ -110,8 +113,9 @@
       "pattern": "bundle",
       "src": "/opt/kilocode",
       "binary": "kilo",
+      "version": "7.8.40",
       "injector": {
-        "memoryLimit": "256Mi"
+        "memoryLimit": "64Mi"
       },
       "patch": [
         {
@@ -123,7 +127,7 @@
               "image": "quay.io/che-incubator/tools-injector/kilocode:next",
               "command": ["/bin/sh"],
               "args": ["-c", "cp -a /opt/kilocode/. /injected-tools/kilocode/"],
-              "memoryLimit": "256Mi",
+              "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
             }
@@ -141,8 +145,9 @@
       "pattern": "bundle",
       "src": "/opt/gemini-cli",
       "binary": "gemini",
+      "version": "0.71.1",
       "injector": {
-        "memoryLimit": "256Mi"
+        "memoryLimit": "64Mi"
       },
       "patch": [
         {
@@ -154,7 +159,7 @@
               "image": "quay.io/che-incubator/tools-injector/gemini-cli:next",
               "command": ["/bin/sh"],
               "args": ["-c", "cp -a /opt/gemini-cli/. /injected-tools/gemini-cli/"],
-              "memoryLimit": "256Mi",
+              "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
             }
@@ -167,13 +172,47 @@
         "postStart": "mkdir -p /tmp/gemini-home/.gemini && echo '{\"projects\":{}}' > /tmp/gemini-home/.gemini/projects.json"
       }
     },
+    "cursor-cli": {
+      "description": "Cursor Agent CLI",
+      "pattern": "bundle",
+      "src": "/opt/cursor-cli",
+      "binary": "agent",
+      "version": "2026.11.22-e9042b2",
+      "injector": {
+        "memoryLimit": "64Mi"
+      },
+      "patch": [
+        {
+          "op": "add",
+          "path": "/spec/template/components/-",
+          "value": {
+            "name": "cursor-cli-injector",
+            "container": {
+              "image": "quay.io/che-incubator/tools-injector/cursor-cli:next",
+              "command": ["/bin/sh"],
+              "args": ["-c", "cp -a /opt/cursor-cli/. /injected-tools/cursor-cli/"],
+              "memoryLimit": "64Mi",
+              "mountSources": false,
+              "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
+            }
+          }
+        }
+      ],
+      "editor": {
+        "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }],
+        "env": [],
+        "postStart": "mkdir -p \"${XDG_CACHE_HOME:-$HOME/.cache}/cursor-compile-cache\"; ln -sf /injected-tools/cursor-cli/bin/cursor-agent /injected-tools/bin/cursor-agent"
+      }
+    },
     "tmux": {
       "description": "Terminal multiplexer",
       "pattern": "init",
       "src": "/usr/local/bin/tmux",
       "binary": "tmux",
+      "version": "3.8",
+      "versionCommand": ["tmux", "-V"],
       "injector": {
-        "memoryLimit": "128Mi"
+        "memoryLimit": "64Mi"
       },
       "patch": [
         {
@@ -185,7 +224,7 @@
               "image": "quay.io/che-incubator/tools-injector/tmux:next",
               "command": ["/bin/cp"],
               "args": ["/usr/local/bin/tmux", "/injected-tools/tmux"],
-              "memoryLimit": "128Mi",
+              "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
             }
@@ -203,6 +242,10 @@
       "pattern": "init",
       "src": "/usr/local/bin/gh",
       "binary": "gh",
+      "version": "2.106.0",
+      "injector": {
+        "memoryLimit": "64Mi"
+      },
       "patch": [
         {
           "op": "add",
@@ -213,7 +256,7 @@
               "image": "quay.io/che-incubator/tools-injector/gh:next",
               "command": ["/bin/cp"],
               "args": ["/usr/local/bin/gh", "/injected-tools/gh"],
-              "memoryLimit": "128Mi",
+              "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
             }
@@ -228,11 +271,12 @@
     },
     "python3": {
       "description": "Python3 interpreter",
-      "pattern": "init",
-      "src": "/usr/local/bin/python3",
+      "pattern": "bundle",
+      "src": "/opt/python3",
       "binary": "python3",
+      "version": "3.13.18",
       "injector": {
-        "memoryLimit": "128Mi"
+        "memoryLimit": "64Mi"
       },
       "patch": [
         {
@@ -242,8 +286,109 @@
             "name": "python3-injector",
             "container": {
               "image": "quay.io/che-incubator/tools-injector/python3:next",
+              "command": ["/bin/sh"],
+              "args": ["-c", "cp -a /opt/python3/. /injected-tools/python3/"],
+              "memoryLimit": "64Mi",
+              "mountSources": false,
+              "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
+            }
+          }
+        }
+      ],
+      "editor": {
+        "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }],
+        "env": [],
+        "postStart": "mkdir -p /injected-tools/bin && ln -sf /injected-tools/python3/bin/python3.13 /injected-tools/bin/python3.13 && ln -sf /injected-tools/python3/bin/pip /injected-tools/bin/pip && ln -sf /injected-tools/python3/bin/pip3 /injected-tools/bin/pip3",
+        "memoryBump": "0Mi"
+      }
+    },
+    "codex": {
+      "description": "OpenAI's Codex CLI coding agent",
+      "pattern": "init",
+      "src": "/usr/local/bin/codex",
+      "binary": "codex",
+      "version": "0.172.0",
+      "injector": {
+        "memoryLimit": "64Mi"
+      },
+      "patch": [
+        {
+          "op": "add",
+          "path": "/spec/template/components/-",
+          "value": {
+            "name": "codex-injector",
+            "container": {
+              "image": "quay.io/che-incubator/tools-injector/codex:next",
               "command": ["/bin/cp"],
-              "args": ["/usr/local/bin/python3", "/injected-tools/python3"],
+              "args": ["/usr/local/bin/codex", "/injected-tools/codex"],
+              "memoryLimit": "64Mi",
+              "mountSources": false,
+              "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
+            }
+          }
+        }
+      ],
+      "editor": {
+        "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }],
+        "env": [],
+        "postStart": ""
+      }
+    },
+    "uv": {
+      "description": "Python package and project manager",
+      "pattern": "init",
+      "src": "/usr/local/bin/uv",
+      "binary": "uv",
+      "version": "0.13.10",
+      "injector": {
+        "memoryLimit": "64Mi"
+      },
+      "patch": [
+        {
+          "op": "add",
+          "path": "/spec/template/components/-",
+          "value": {
+            "name": "uv-injector",
+            "container": {
+              "image": "quay.io/che-incubator/tools-injector/uv:next",
+              "command": ["/bin/cp"],
+              "args": ["/usr/local/bin/uv", "/usr/local/bin/uvx", "/injected-tools/"],
+              "memoryLimit": "64Mi",
+              "mountSources": false,
+              "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
+            }
+          }
+        }
+      ],
+      "editor": {
+        "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }],
+        "env": [
+          { "name": "UV_PYTHON_INSTALL_DIR", "value": "/injected-tools/uv-state/python" },
+          { "name": "UV_TOOL_DIR", "value": "/injected-tools/uv-state/tools" },
+          { "name": "UV_TOOL_BIN_DIR", "value": "/injected-tools/bin" }
+        ],
+        "postStart": "mkdir -p /injected-tools/bin && ln -sf /injected-tools/uvx /injected-tools/bin/uvx"
+      }
+    },
+    "pi": {
+      "description": "Pi coding agent by earendil-works",
+      "pattern": "bundle",
+      "src": "/opt/pi",
+      "binary": "pi",
+      "version": "1.7.0",
+      "injector": {
+        "memoryLimit": "128Mi"
+      },
+      "patch": [
+        {
+          "op": "add",
+          "path": "/spec/template/components/-",
+          "value": {
+            "name": "pi-injector",
+            "container": {
+              "image": "quay.io/che-incubator/tools-injector/pi:next",
+              "command": ["/bin/sh"],
+              "args": ["-c", "cp -a /opt/pi/. /injected-tools/pi/"],
               "memoryLimit": "128Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
@@ -255,6 +400,39 @@
         "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }],
         "env": [],
         "postStart": ""
+      }
+    },
+    "lola": {
+      "description": "Universal AI context package manager",
+      "pattern": "bundle",
+      "src": "/opt/lola",
+      "binary": "lola",
+      "version": "0.7.1",
+      "injector": {
+        "memoryLimit": "64Mi"
+      },
+      "patch": [
+        {
+          "op": "add",
+          "path": "/spec/template/components/-",
+          "value": {
+            "name": "lola-injector",
+            "container": {
+              "image": "quay.io/che-incubator/tools-injector/lola:next",
+              "command": ["/bin/sh"],
+              "args": ["-c", "cp -a /opt/lola/. /injected-tools/lola/"],
+              "memoryLimit": "64Mi",
+              "mountSources": false,
+              "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
+            }
+          }
+        }
+      ],
+      "editor": {
+        "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }],
+        "env": [],
+        "postStart": "",
+        "memoryBump": "0Mi"
       }
     }
   }

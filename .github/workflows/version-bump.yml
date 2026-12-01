@@ -14,13 +14,38 @@ on:
   workflow_dispatch:
     inputs:
       tool:
-        description: 'Specific tool to check (leave empty for all)'
+        description: 'Specific tool to check'
         required: false
-        type: string
+        type: choice
+        options:
+          - ''
+          - opencode
+          - goose
+          - claude-code
+          - kilocode
+          - gemini-cli
+          - cursor-cli
+          - tmux
+          - python3
+          - gh
+          - codex
+          - uv
+          - pi
+          - lola
 
 permissions:
   contents: write
   pull-requests: write
+
+# One run at a time: overlapping runs for the same tool would overwrite each other's bump branch
+# (each lease is taken against whatever the branch holds), so a PR could end up on the other run's
+# commit, and one run's failure cleanup could delete the branch the other is about to open its PR
+# from. Queue instead of cancelling a run mid-push.
+# At most one run waits: a newer queued run cancels an older pending one whatever its tool
+# input (e.g. a pending weekly run, or a dispatch for another tool); re-dispatch if cancelled.
+concurrency:
+  group: version-bump
+  cancel-in-progress: false
 
 jobs:
 
@@ -38,20 +63,33 @@ jobs:
             source: github
             repo: block/goose
             arg_name: GOOSE_VERSION
+          # releases are tagged rust-v<semver>; the version files hold plain semver
+          - name: codex
+            source: github
+            repo: openai/codex
+            arg_name: CODEX_VERSION
+            tag_prefix: rust-v
           - name: claude-code
             source: github
             repo: anthropics/claude-code
             arg_name: CLAUDE_CODE_VERSION
             strip_v: true
+          # repo must be the one the Dockerfile downloads binaries from (tmux-builds), not upstream tmux/tmux
           - name: tmux
             source: github
-            repo: tmux/tmux
+            repo: tmux/tmux-builds
             arg_name: TMUX_VERSION
+            strip_v: true
           - name: gh
             source: github
             repo: cli/cli
             arg_name: GH_VERSION
             strip_v: true
+          # releases are tagged with plain semver, no v prefix
+          - name: uv
+            source: github
+            repo: astral-sh/uv
+            arg_name: UV_VERSION
           - name: kilocode
             source: npm
             package: "@kilocode/cli"
@@ -60,9 +98,27 @@ jobs:
             source: npm
             package: "@google/gemini-cli"
             arg_name: GEMINI_CLI_VERSION
+          - name: pi
+            source: npm
+            package: "@earendil-works/pi-coding-agent"
+            arg_name: PI_VERSION
+          - name: cursor-cli
+            source: custom-install-script
+            script_url: "https://cursor.com/install"
+            version_grep: '(?<=downloads\.cursor\.com/lab/)\d{4}\.\d{2}\.\d{2}-[0-9a-f]+(?=/)'
+            arg_name: CURSOR_CLI_VERSION
+          # PBS releases are tagged by date; the Dockerfile pins both the Python version and the PBS release
           - name: python3
-            source: alpine
+            source: python-build-standalone
+            repo: astral-sh/python-build-standalone
             arg_name: PYTHON3_VERSION
+            release_arg_name: PYTHON3_PBS_RELEASE
+          # only LOLA_VERSION is bumped here; lola's PYTHON_* pins are rewritten by the python3 bump in
+          # the same PR (which also test-builds lola), and pr.yml check-registry-versions fails on manual drift
+          - name: lola
+            source: pypi
+            package: lola-ai
+            arg_name: LOLA_VERSION
 
     steps:
       - name: "Checkout source code"
@@ -74,6 +130,12 @@ jobs:
         id: current
         run: |
           CURRENT=$(cat "dockerfiles/${{ matrix.tool.name }}/VERSION" | tr -d '[:space:]')
+          # Later steps splice this value into scripts through GitHub expressions, so refuse anything
+          # that is not plain version text (this also rejects an empty or missing file).
+          if [[ ! "$CURRENT" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+            echo "::error::Missing or unexpected characters in dockerfiles/${{ matrix.tool.name }}/VERSION"
+            exit 1
+          fi
           echo "version=${CURRENT}" >> "$GITHUB_OUTPUT"
           echo "Current ${{ matrix.tool.name }} version: ${CURRENT}"
 
@@ -84,6 +146,7 @@ jobs:
         id: latest_github
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_PREFIX: ${{ matrix.tool.tag_prefix }}
         run: |
           TAG=$(gh api "repos/${{ matrix.tool.repo }}/releases/latest" --jq '.tag_name')
           if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
@@ -92,7 +155,12 @@ jobs:
           fi
           echo "Raw tag: ${TAG}"
 
-          if [ "${{ matrix.tool.strip_v }}" = "true" ]; then
+          if [ -n "$TAG_PREFIX" ]; then
+            case "$TAG" in
+              "$TAG_PREFIX"*) LATEST="${TAG#"$TAG_PREFIX"}" ;;
+              *) echo "::error::Latest release tag '${TAG}' of ${{ matrix.tool.repo }} does not start with '${TAG_PREFIX}'"; exit 1 ;;
+            esac
+          elif [ "${{ matrix.tool.strip_v }}" = "true" ]; then
             LATEST="${TAG#v}"
           else
             LATEST="${TAG}"
@@ -115,36 +183,121 @@ jobs:
           echo "version=${LATEST}" >> "$GITHUB_OUTPUT"
           echo "Latest ${{ matrix.tool.name }} version: ${LATEST}"
 
-      - name: "Fetch latest version (Alpine)"
+      - name: "Fetch latest version (custom-install-script)"
         if: >-
           (inputs.tool == '' || inputs.tool == matrix.tool.name) &&
-          matrix.tool.source == 'alpine'
-        id: latest_alpine
+          matrix.tool.source == 'custom-install-script'
+        id: latest_custom
         run: |
-          ALPINE_VER=$(grep '^FROM alpine:' "dockerfiles/python3/Dockerfile" | head -1 | sed 's/.*alpine://; s/ .*//')
-          RAW=$(docker run --rm "alpine:${ALPINE_VER}" sh -c 'apk update >/dev/null 2>&1 && apk policy python3 2>/dev/null | sed -n "s/^  \([0-9].*\):/\1/p" | head -1')
-          # Extract version: "3.12.13-r0" -> "3.12.13"
-          LATEST=$(echo "$RAW" | sed 's/-r[0-9]*$//')
+          SCRIPT=$(curl -fsSL "${{ matrix.tool.script_url }}")
+          if [ -z "$SCRIPT" ]; then
+            echo "::error::Failed to fetch install script from ${{ matrix.tool.script_url }}"
+            exit 1
+          fi
+          LATEST=$(echo "$SCRIPT" | grep -oP '${{ matrix.tool.version_grep }}' | sort -V | tail -1)
           if [ -z "$LATEST" ]; then
-            echo "::error::Failed to fetch python3 version from Alpine ${ALPINE_VER}"
+            echo "::error::Failed to extract version from ${{ matrix.tool.script_url }}"
             exit 1
           fi
           echo "version=${LATEST}" >> "$GITHUB_OUTPUT"
-          echo "Latest ${{ matrix.tool.name }} version: ${LATEST} (Alpine ${ALPINE_VER})"
+          echo "Latest ${{ matrix.tool.name }} version: ${LATEST}"
+
+      - name: "Fetch latest version (python-build-standalone)"
+        if: >-
+          (inputs.tool == '' || inputs.tool == matrix.tool.name) &&
+          matrix.tool.source == 'python-build-standalone'
+        id: latest_pbs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ matrix.tool.repo }}
+          CURRENT: ${{ steps.current.outputs.version }}
+          TOOL: ${{ matrix.tool.name }}
+        run: |
+          TAG=$(gh api "repos/${REPO}/releases/latest" --jq .tag_name)
+          if [[ ! "$TAG" =~ ^[0-9]{8}$ ]]; then
+            echo "::error::Latest release tag of ${REPO} is not an 8-digit date: '${TAG}'"
+            exit 1
+          fi
+
+          ASSETS=$(gh api "repos/${REPO}/releases/latest" --jq '.assets[].name')
+          # highest Python 3.13 patch shipped by this PBS release
+          PY=$(echo "$ASSETS" | grep -oP '^cpython-\K3\.13\.[0-9]+(?=\+)' | sort -V | tail -1)
+          if [ -z "$PY" ]; then
+            echo "::error::No 3.13 asset in latest ${REPO} release"
+            exit 1
+          fi
+
+          # the image is built for linux/amd64 and linux/arm64, so both arches must be present
+          for ARCH in x86_64 aarch64; do
+            ASSET="cpython-${PY}+${TAG}-${ARCH}-unknown-linux-gnu-install_only_stripped.tar.gz"
+            if ! echo "$ASSETS" | grep -qxF "$ASSET"; then
+              echo "::error::Missing asset ${ASSET} in latest ${REPO} release"
+              exit 1
+            fi
+          done
+
+          # never move backwards: if the newest 3.13 patch is below the pinned one, keep the current version
+          if [ "$PY" != "$CURRENT" ] && [ "$PY" = "$(printf '%s\n%s\n' "$PY" "$CURRENT" | sort -V | head -1)" ]; then
+            echo "::warning::Latest ${REPO} 3.13 patch ${PY} is lower than current ${CURRENT}; keeping ${CURRENT}"
+            PY="$CURRENT"
+          fi
+
+          echo "version=${PY}" >> "$GITHUB_OUTPUT"
+          echo "release=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Latest ${TOOL} version: ${PY} (PBS release ${TAG})"
+
+      - name: "Fetch latest version (PyPI)"
+        if: >-
+          (inputs.tool == '' || inputs.tool == matrix.tool.name) &&
+          matrix.tool.source == 'pypi'
+        id: latest_pypi
+        env:
+          PACKAGE: ${{ matrix.tool.package }}
+          TOOL: ${{ matrix.tool.name }}
+        run: |
+          # info.version of the PyPI JSON API is the project's latest release; curl runs on its
+          # own (not piped into python) so a fetch failure reaches the error below
+          LATEST=""
+          if JSON=$(curl -fsSL "https://pypi.org/pypi/${PACKAGE}/json"); then
+            LATEST=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["info"]["version"])' <<< "$JSON")
+          fi
+          if [ -z "$LATEST" ]; then
+            echo "::error::Failed to fetch latest PyPI version for ${PACKAGE}"
+            exit 1
+          fi
+          echo "version=${LATEST}" >> "$GITHUB_OUTPUT"
+          echo "Latest ${TOOL} version: ${LATEST}"
 
       - name: "Resolve latest version"
         if: inputs.tool == '' || inputs.tool == matrix.tool.name
         id: latest
+        env:
+          FROM_GITHUB: ${{ steps.latest_github.outputs.version }}
+          FROM_NPM: ${{ steps.latest_npm.outputs.version }}
+          FROM_CUSTOM: ${{ steps.latest_custom.outputs.version }}
+          FROM_PBS: ${{ steps.latest_pbs.outputs.version }}
+          FROM_PBS_RELEASE: ${{ steps.latest_pbs.outputs.release }}
+          FROM_PYPI: ${{ steps.latest_pypi.outputs.version }}
         run: |
-          if [ -n "${{ steps.latest_github.outputs.version }}" ]; then
-            echo "version=${{ steps.latest_github.outputs.version }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ steps.latest_npm.outputs.version }}" ]; then
-            echo "version=${{ steps.latest_npm.outputs.version }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ steps.latest_alpine.outputs.version }}" ]; then
-            echo "version=${{ steps.latest_alpine.outputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "No version found"
+          VERSION="${FROM_GITHUB:-${FROM_NPM:-${FROM_CUSTOM:-${FROM_PBS:-${FROM_PYPI}}}}}"
+          if [ -z "$VERSION" ]; then
+            echo "::error::No version found for ${{ matrix.tool.name }}"
             exit 1
+          fi
+          # The version comes from an external source and later steps splice it into
+          # scripts through GitHub expressions, so refuse anything that is not plain version text.
+          if [[ ! "$VERSION" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+            echo "::error::Unexpected characters in the version fetched for ${{ matrix.tool.name }}"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$FROM_PBS_RELEASE" ]; then
+            if [[ ! "$FROM_PBS_RELEASE" =~ ^[0-9]{8}$ ]]; then
+              echo "::error::Unexpected python-build-standalone release tag for ${{ matrix.tool.name }}: '${FROM_PBS_RELEASE}'"
+              exit 1
+            fi
+            echo "release=${FROM_PBS_RELEASE}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: "Compare versions"
@@ -153,6 +306,9 @@ jobs:
         run: |
           CURRENT="${{ steps.current.outputs.version }}"
           LATEST="${{ steps.latest.outputs.version }}"
+          # Compares the Python version only: a PBS rebuild with the same 3.13 patch (e.g. refreshed
+          # bundled OpenSSL/SQLite) is deliberately not picked up. Upgrade path: also compare the
+          # PYTHON3_PBS_RELEASE pin when this needs to cover rebuilds.
           if [ "$CURRENT" = "$LATEST" ]; then
             echo "needs_bump=false" >> "$GITHUB_OUTPUT"
             echo "${{ matrix.tool.name }} is up to date (${CURRENT})"
@@ -196,6 +352,7 @@ jobs:
           done
 
       - name: "Create bump branch and push"
+        id: bump_branch
         if: >-
           (inputs.tool == '' || inputs.tool == matrix.tool.name) &&
           steps.compare.outputs.needs_bump == 'true' &&
@@ -205,6 +362,8 @@ jobs:
           LATEST: ${{ steps.latest.outputs.version }}
           TOOL: ${{ matrix.tool.name }}
           ARG_NAME: ${{ matrix.tool.arg_name }}
+          RELEASE_ARG_NAME: ${{ matrix.tool.release_arg_name }}
+          LATEST_RELEASE: ${{ steps.latest.outputs.release }}
         run: |
           BRANCH="bump/${TOOL}-${LATEST}"
           git config user.name "github-actions[bot]"
@@ -213,21 +372,70 @@ jobs:
 
           echo -n "${LATEST}" > "dockerfiles/${TOOL}/VERSION"
           sed -i "s/^ARG ${ARG_NAME}=.*/ARG ${ARG_NAME}=${LATEST}/" "dockerfiles/${TOOL}/Dockerfile"
-
-          git add "dockerfiles/${TOOL}/VERSION" "dockerfiles/${TOOL}/Dockerfile"
-          git commit -s -m "bump(${TOOL}): ${CURRENT} → ${LATEST}"
-
-          if jq -e --arg slug "${TOOL}" '.tools[] | select(.injectorImage | contains($slug))' dashboard/registry.json >/dev/null 2>&1; then
-            jq --arg slug "${TOOL}" --arg tag "next" \
-              '(.tools[] | select(.injectorImage | contains($slug))).injectorImage |= sub(":[^:]+$"; ":" + $tag)' \
-              dashboard/registry.json > dashboard/registry.json.tmp && mv dashboard/registry.json.tmp dashboard/registry.json
-            if ! git diff --quiet dashboard/registry.json; then
-              git add dashboard/registry.json
-              git commit -s -m "chore: update dashboard registry tag for ${TOOL}"
-            fi
+          if [ -n "$RELEASE_ARG_NAME" ]; then
+            sed -i "s/^ARG ${RELEASE_ARG_NAME}=.*/ARG ${RELEASE_ARG_NAME}=${LATEST_RELEASE}/" "dockerfiles/${TOOL}/Dockerfile"
           fi
 
-          git push --force-with-lease origin "${BRANCH}"
+          # lola bundles python3's PBS runtime under its own ARG names; bump them in the same PR
+          if [ "$TOOL" = "python3" ]; then
+            sed -i "s/^ARG PYTHON_VERSION=.*/ARG PYTHON_VERSION=${LATEST}/" dockerfiles/lola/Dockerfile
+            sed -i "s/^ARG PYTHON_PBS_RELEASE=.*/ARG PYTHON_PBS_RELEASE=${LATEST_RELEASE}/" dockerfiles/lola/Dockerfile
+            if ! grep -qxF "ARG PYTHON_VERSION=${LATEST}" dockerfiles/lola/Dockerfile ||
+              ! grep -qxF "ARG PYTHON_PBS_RELEASE=${LATEST_RELEASE}" dockerfiles/lola/Dockerfile; then
+              echo "::error::Failed to update the Python pins in dockerfiles/lola/Dockerfile"
+              exit 1
+            fi
+            git add dockerfiles/lola/Dockerfile
+          fi
+
+          # keep the registry version in sync with VERSION and the Dockerfile ARG;
+          # targeted text edit because a full json.dump rewrite would reformat the file
+          python3 - "$TOOL" "$LATEST" <<'EOF'
+          import json, re, sys
+
+          tool, version = sys.argv[1], sys.argv[2]
+          path = "inject-tool/registry.json"
+          text = open(path).read()
+
+          pattern = re.compile(r'("' + re.escape(tool) + r'": \{.*?"version": ")[^"]*(")', re.S)
+          text, count = pattern.subn(lambda m: m.group(1) + version + m.group(2), text, count=1)
+          if count != 1:
+              sys.exit(f"::error::No version field found for {tool} in {path}")
+
+          data = json.loads(text)  # refuse to write anything that breaks parsing
+          if data["tools"][tool]["version"] != version:
+              sys.exit(f"::error::Version update for {tool} did not land correctly")
+          open(path, "w").write(text)
+          EOF
+
+          git add "dockerfiles/${TOOL}/VERSION" "dockerfiles/${TOOL}/Dockerfile" "inject-tool/registry.json"
+          git commit -s -m "bump(${TOOL}): ${CURRENT} → ${LATEST}"
+
+          # existing_pr found no open PR on this branch, so overwriting a leftover copy is intended.
+          # Lease against the branch's current remote SHA, or "must not exist" (empty expect) when
+          # absent: the explicit <refname>:<expect> form needs no remote-tracking ref, which the
+          # checkout (triggering ref only) does not have. ls-remote --exit-code: 0 = exists, 2 = absent.
+          RC=0
+          OUT=$(git ls-remote --exit-code origin "refs/heads/${BRANCH}") || RC=$?
+          case "$RC" in
+            0)
+              OLD="${OUT%%[[:space:]]*}"
+              # exactly one line "<sha><TAB>refs/heads/<branch>"; anything else is unexpected
+              if [[ ! "$OLD" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] ||
+                [[ "$OUT" != "${OLD}"$'\t'"refs/heads/${BRANCH}" ]]; then
+                echo "::error::Unexpected git ls-remote output for ${BRANCH}: '${OUT}'"
+                exit 1
+              fi
+              git push --force-with-lease="refs/heads/${BRANCH}:${OLD}" origin "${BRANCH}"
+              ;;
+            2)
+              git push --force-with-lease="refs/heads/${BRANCH}:" origin "${BRANCH}"
+              ;;
+            *)
+              echo "::error::Could not check ${BRANCH} on the remote (git ls-remote exit ${RC})"
+              exit 1
+              ;;
+          esac
 
       - name: "Set up QEMU"
         if: >-
@@ -254,6 +462,23 @@ jobs:
           username: ${{ secrets.QUAY_USERNAME }}
           password: ${{ secrets.QUAY_PASSWORD }}
 
+      # lola embeds python3's PBS pins, which the bump step rewrote; build it (no push) so a
+      # lola broken by the new Python fails this job before the python3 image is pushed and
+      # before the PR is opened (the last step then deletes the already-pushed bump branch unless
+      # an open PR uses it)
+      - name: "Build lola image (python3 pins)"
+        if: >-
+          (inputs.tool == '' || inputs.tool == matrix.tool.name) &&
+          steps.compare.outputs.needs_bump == 'true' &&
+          steps.existing_pr.outputs.exists == 'false' &&
+          matrix.tool.name == 'python3'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: dockerfiles/lola/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+
       - name: "Build and push image"
         if: >-
           (inputs.tool == '' || inputs.tool == matrix.tool.name) &&
@@ -276,9 +501,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CURRENT: ${{ steps.current.outputs.version }}
           LATEST: ${{ steps.latest.outputs.version }}
+          LATEST_RELEASE: ${{ steps.latest.outputs.release }}
           TOOL: ${{ matrix.tool.name }}
           SOURCE: ${{ matrix.tool.source }}
           STRIP_V: ${{ matrix.tool.strip_v }}
+          TAG_PREFIX: ${{ matrix.tool.tag_prefix }}
           REPO: ${{ matrix.tool.repo }}
           PACKAGE: ${{ matrix.tool.package }}
         run: |
@@ -290,10 +517,16 @@ jobs:
             TAG="${LATEST}"
             if [ "$STRIP_V" = "true" ]; then
               TAG="v${LATEST}"
+            elif [ -n "$TAG_PREFIX" ]; then
+              TAG="${TAG_PREFIX}${LATEST}"
             fi
             RELEASE_URL="https://github.com/${REPO}/releases/tag/${TAG}"
           elif [ "$SOURCE" = "npm" ]; then
             RELEASE_URL="https://www.npmjs.com/package/${PACKAGE}/v/${LATEST}"
+          elif [ "$SOURCE" = "python-build-standalone" ]; then
+            RELEASE_URL="https://github.com/${REPO}/releases/tag/${LATEST_RELEASE}"
+          elif [ "$SOURCE" = "pypi" ]; then
+            RELEASE_URL="https://pypi.org/project/${PACKAGE}/${LATEST}/"
           fi
 
           BODY="## Version Bump"
@@ -304,6 +537,10 @@ jobs:
 
           if [ -n "$RELEASE_URL" ]; then
             BODY="${BODY}"$'\n'"**Release:** ${RELEASE_URL}"
+          fi
+
+          if [ "$TOOL" = "python3" ]; then
+            BODY="${BODY}"$'\n\n'"Also updates lola's bundled Python pins (\`dockerfiles/lola/Dockerfile\`) to match; lola was rebuilt successfully against the new Python (linux/amd64 and linux/arm64, not pushed)."
           fi
 
           BODY="${BODY}"$'\n\n'"---"$'\n'"*Automated by the version-bump workflow.*"
@@ -318,7 +555,51 @@ jobs:
             --body "${BODY}" \
             --label "automated" \
             --label "version-bump"; then
-            echo "PR creation failed, cleaning up branch"
-            git push origin --delete "${BRANCH}" || true
+            echo "PR creation failed; the final cleanup step deletes ${BRANCH} unless an open PR uses it"
             exit 1
           fi
+
+      # Single deletion point for the bump branch when a step failed after it was pushed (an image
+      # build, or PR creation): delete it only when no open PR uses it. Defence in depth: the bump
+      # step's explicit-SHA lease would overwrite a leftover branch on the next run for the same version.
+      - name: "Delete bump branch after a failed step"
+        if: >-
+          failure() &&
+          steps.bump_branch.outcome == 'success' &&
+          (inputs.tool == '' || inputs.tool == matrix.tool.name) &&
+          steps.compare.outputs.needs_bump == 'true' &&
+          steps.existing_pr.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.latest.outputs.version }}
+          TOOL: ${{ matrix.tool.name }}
+        run: |
+          BRANCH="bump/${TOOL}-${LATEST}"
+          # Keep the branch if an open PR uses it (PR creation can fail after the PR exists, e.g. while
+          # adding labels) or if that cannot be checked. The job has already failed either way.
+          PR_RC=0
+          OPEN_PRS=$(gh pr list --head "${BRANCH}" --state open --json number --jq 'length') || PR_RC=$?
+          if [ "$PR_RC" -ne 0 ] || [[ ! "$OPEN_PRS" =~ ^[0-9]+$ ]]; then
+            echo "::warning::Could not check for an open PR on ${BRANCH} (gh exit ${PR_RC}, output '${OPEN_PRS}'); keeping the branch"
+            exit 0
+          fi
+          if [ "$OPEN_PRS" -gt 0 ]; then
+            echo "::warning::An open PR uses ${BRANCH} (e.g. created without its labels); keeping the branch, check that PR's labels"
+            exit 0
+          fi
+          # no open PR: delete the branch if it is still on the remote; --exit-code returns 2 when absent
+          RC=0
+          git ls-remote --exit-code origin "refs/heads/${BRANCH}" > /dev/null || RC=$?
+          case "$RC" in
+            0)
+              git push origin --delete "${BRANCH}"
+              echo "::warning::Deleted ${BRANCH} after a failed step so the next run can recreate it"
+              ;;
+            2)
+              echo "::notice::${BRANCH} is not on the remote (already deleted); nothing to clean up"
+              ;;
+            *)
+              echo "::error::Could not check ${BRANCH} on the remote (git ls-remote exit ${RC}); delete it by hand if it exists"
+              exit 1
+              ;;
+          esac

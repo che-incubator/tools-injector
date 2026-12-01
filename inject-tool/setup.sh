@@ -5,7 +5,6 @@
 # the Che operator namespace. The Che operator's WorkspacesConfigReconciler
 # replicates the inject-tool ConfigMap to all user namespaces automatically.
 #
-# For development/testing in a personal namespace, use setup-dev.sh instead.
 set -euo pipefail
 
 NAMESPACE="${1:?Usage: $0 <operator-namespace>}"

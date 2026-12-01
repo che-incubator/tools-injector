@@ -5,10 +5,13 @@ import argparse
 import copy
 import json
 import os
+import re
+import shutil
 import ssl
 import subprocess
 import sys
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 # ============================================================================
 # Tool registry (loaded from registry.json at startup)
@@ -222,6 +225,23 @@ def parse_memory(mem_str):
     return 0
 
 
+def editor_memory_bump(tool):
+    """Editor memory bump in Mi: editor.memoryBump if set, else 512 for bundle tools, else 0."""
+    reg_tool = REGISTRY_DATA["tools"][tool]
+    override = reg_tool.get("editor", {}).get("memoryBump")
+    if override is not None:
+        return parse_memory(override)
+    if reg_tool["pattern"] == "bundle":
+        return 512
+    return 0
+
+
+def editor_memory_floor(tool):
+    """Editor memory floor in Mi from editor.memoryLimit, 0 if unset."""
+    reg_tool = REGISTRY_DATA["tools"][tool]
+    return parse_memory(reg_tool.get("editor", {}).get("memoryLimit", ""))
+
+
 # ============================================================================
 # CLI parsing
 # ============================================================================
@@ -262,13 +282,98 @@ def parse_args():
 def cmd_list():
     validate_env()
     ws = fetch_workspace()
-    print(f"{'Tool':<15s} {'Pattern':<10s} {'Status'}")
-    print(f"{'----':<15s} {'-------':<10s} {'------'}")
-    for tool in sorted(REGISTRY_DATA["tools"]):
-        pattern = REGISTRY_DATA["tools"][tool]["pattern"]
-        comp_name = f"{tool}-injector"
-        status = "injected" if find_component_index(ws, comp_name) is not None else "not injected"
-        print(f"{tool:<15s} {pattern:<10s} {status}")
+    tools = sorted(REGISTRY_DATA["tools"])
+
+    injected = {
+        tool: find_component_index(ws, f"{tool}-injector") is not None
+        for tool in tools
+    }
+    # Probe installed versions in parallel so the total wait is the slowest
+    # tool, not the sum; a hanging tool is capped by the per-command timeout.
+    with ThreadPoolExecutor(max_workers=len(tools)) as pool:
+        probes = dict(zip(tools, pool.map(probe_installed_version, tools)))
+
+    print(f"{'Tool':<15s} {'Pattern':<10s} {'Status':<13s} {'Installed':<22s} {'Available'}")
+    print(f"{'----':<15s} {'-------':<10s} {'------':<13s} {'---------':<22s} {'---------'}")
+    any_differs = False
+    for tool in tools:
+        reg_tool = REGISTRY_DATA["tools"][tool]
+        available = reg_tool.get("version", "?")
+        binary_found, installed = probes[tool]
+        if not binary_found:
+            # injected but the init container has not run yet (no restart since)
+            installed = "pending restart" if injected[tool] else "-"
+        elif installed != "?" and versions_differ(installed, available):
+            installed += " *"
+            any_differs = True
+        status = "injected" if injected[tool] else "not injected"
+        print(f"{tool:<15s} {reg_tool['pattern']:<10s} {status:<13s} {installed:<22s} {available}")
+    if any_differs:
+        print("\n* installed version differs from the available one")
+
+
+# ============================================================================
+# Version probing (used by `list`)
+# ============================================================================
+VERSION_CMD_TIMEOUT = 10  # seconds per version-command invocation
+DEFAULT_VERSION_REGEX = r"[v]?\d[\w.+-]*"
+
+
+def find_tool_binary(name, tool):
+    """Locate a tool binary: prefer the injected copies, then PATH.
+
+    Beyond PATH this covers binaries injected by an init container (flat at
+    /injected-tools or in the tool's bundle dir) and hot-injected ones (flat,
+    no symlink), which the current shell's PATH may not include.
+    """
+    candidates = [
+        f"/injected-tools/bin/{name}",
+        f"/injected-tools/{name}",
+        f"/injected-tools/{tool}/bin/{name}",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return shutil.which(name)
+
+
+def probe_installed_version(tool):
+    """Run the tool's version command; returns (binary_found, version).
+
+    version is "?" when the command hangs, fails, or its output contains no
+    version-shaped token.
+    """
+    reg_tool = REGISTRY_DATA["tools"][tool]
+    cmd = reg_tool.get("versionCommand", [reg_tool["binary"], "--version"])
+    exe = find_tool_binary(cmd[0], tool)
+    if exe is None:
+        return False, None
+    try:
+        proc = subprocess.run([exe] + cmd[1:], capture_output=True, text=True,
+                              timeout=VERSION_CMD_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return True, "?"
+    regex = reg_tool.get("versionRegex", DEFAULT_VERSION_REGEX)
+    # stdout first: a failed run's stderr (stack traces, warnings) must not
+    # shadow a clean version or contribute hash-looking tokens
+    streams = [proc.stdout]
+    if proc.returncode == 0:
+        streams.append(proc.stderr)
+    for stream in streams:
+        match = re.search(regex, stream or "")
+        if match:
+            return True, match.group(0)
+    return True, "?"
+
+
+def strip_v(version):
+    return version[1:] if version.startswith("v") else version
+
+
+def versions_differ(installed, available):
+    """Plain-string compare, ignoring a leading 'v': goose is shipped as
+    v1.56.0 but prints '1.56.0'."""
+    return strip_v(installed) != strip_v(available)
 
 
 def build_inject_ops(tool, ws, skip_infra=False):
@@ -348,24 +453,6 @@ def build_inject_ops(tool, ws, skip_infra=False):
                 ops.append({"op": "add",
                              "path": f"/spec/template/components/{editor_idx}/container/env/-",
                              "value": env_var})
-
-    # 3d. Memory adjustment for editor container
-    if not skip_infra and editor_idx is not None:
-        current_mem = parse_memory(
-            get_components(ws)[editor_idx].get("container", {}).get("memoryLimit", ""))
-        target_mem = current_mem
-        # Bundle tools add +512Mi because the bundle runs inside the editor container
-        if pattern == "bundle":
-            target_mem = (current_mem or 1024) + 512
-        # If editor.memoryLimit is set, ensure at least that much memory
-        min_mem = parse_memory(reg_tool["editor"].get("memoryLimit", ""))
-        if min_mem and min_mem > target_mem:
-            target_mem = min_mem
-        if target_mem > current_mem:
-            op_type = "replace" if current_mem else "add"
-            ops.append({"op": op_type,
-                         "path": f"/spec/template/components/{editor_idx}/container/memoryLimit",
-                         "value": f"{target_mem}Mi"})
 
     # 4. Add apply command
     commands = ws.get("spec", {}).get("template", {}).get("commands")
@@ -474,27 +561,21 @@ def cmd_inject(tools, hot):
     for i, tool in enumerate(to_inject):
         all_ops.extend(build_inject_ops(tool, ws, skip_infra=(i > 0)))
 
-    # Fix memory bump for multiple bundle tools
-    bundle_count = sum(1 for t in to_inject if REGISTRY_DATA["tools"][t]["pattern"] == "bundle")
-    if bundle_count > 1:
-        editor = find_editor(ws)
-        if editor:
-            editor_idx = editor[0]
-            # Remove individual bump ops and add correct total
-            all_ops = [op for op in all_ops if not op.get("path", "").endswith("/memoryLimit")]
-            current_mem = parse_memory(
-                get_components(ws)[editor_idx].get("container", {}).get("memoryLimit", ""))
-            total_bump = bundle_count * 512
-            if current_mem == 0:
-                total_mem = 1024 + total_bump
-                all_ops.append({"op": "add",
-                                "path": f"/spec/template/components/{editor_idx}/container/memoryLimit",
-                                "value": f"{total_mem}Mi"})
-            else:
-                total_mem = current_mem + total_bump
-                all_ops.append({"op": "replace",
-                                "path": f"/spec/template/components/{editor_idx}/container/memoryLimit",
-                                "value": f"{total_mem}Mi"})
+    # Editor memory: one op covering all newly injected tools — the sum of
+    # their bumps on top of the current limit, raised to the largest
+    # editor.memoryLimit floor among them
+    editor = find_editor(ws)
+    if editor:
+        editor_idx = editor[0]
+        current_mem = parse_memory(
+            get_components(ws)[editor_idx].get("container", {}).get("memoryLimit", ""))
+        target_mem = (current_mem or 1024) + sum(editor_memory_bump(t) for t in to_inject)
+        target_mem = max(target_mem, max((editor_memory_floor(t) for t in to_inject), default=0))
+        if target_mem > current_mem:
+            op_type = "replace" if current_mem else "add"
+            all_ops.append({"op": op_type,
+                            "path": f"/spec/template/components/{editor_idx}/container/memoryLimit",
+                            "value": f"{target_mem}Mi"})
 
     tool_names = ", ".join(to_inject)
     info(f"Injecting {tool_names}...")
@@ -502,9 +583,38 @@ def cmd_inject(tools, hot):
     info(f"Injected {tool_names}. Workspace is restarting...")
 
 
-def build_remove_ops(tool, ws, also_removing=None):
-    if also_removing is None:
-        also_removing = []
+def shared_infra_remove_ops(ws, tools):
+    """Ops removing the shared injected-tools volume and the editor's mount for
+    it. Returns [] unless no injector component will remain after the whole
+    batch is applied."""
+    removing_names = {f"{t}-injector" for t in tools}
+    other_injectors = [
+        c for c in get_components(ws)
+        if c.get("name", "").endswith("-injector")
+        and c["name"] not in removing_names
+    ]
+    if other_injectors:
+        return []
+
+    ops = []
+    vol_idx = find_component_index(ws, "injected-tools")
+    if vol_idx is not None:
+        ops.append({"op": "remove", "path": f"/spec/template/components/{vol_idx}"})
+
+    editor = find_editor(ws)
+    if editor:
+        editor_idx = editor[0]
+        mounts = get_components(ws)[editor_idx].get("container", {}).get("volumeMounts", [])
+        for mi, m in enumerate(mounts):
+            if m.get("name") == "injected-tools":
+                ops.append({"op": "remove",
+                            "path": f"/spec/template/components/{editor_idx}/container/volumeMounts/{mi}"})
+                break
+
+    return ops
+
+
+def build_remove_ops(tool, ws):
     comp_name = f"{tool}-injector"
     ops = []
 
@@ -533,31 +643,6 @@ def build_remove_ops(tool, ws, also_removing=None):
     post_idx = find_event_index(ws, "postStart", f"symlink-{tool}")
     if post_idx is not None:
         ops.append({"op": "remove", "path": f"/spec/template/events/postStart/{post_idx}"})
-
-    # Check if any other injectors remain (excluding tools being removed in this batch)
-    removing_names = {f"{r}-injector" for r in also_removing}
-    other_injectors = [
-        c for c in get_components(ws)
-        if c.get("name", "").endswith("-injector")
-        and c["name"] != comp_name
-        and c["name"] not in removing_names
-    ]
-
-    # If no other injectors, remove shared infrastructure
-    if not other_injectors:
-        vol_idx = find_component_index(ws, "injected-tools")
-        if vol_idx is not None:
-            ops.append({"op": "remove", "path": f"/spec/template/components/{vol_idx}"})
-
-        editor = find_editor(ws)
-        if editor:
-            editor_idx = editor[0]
-            mounts = get_components(ws)[editor_idx].get("container", {}).get("volumeMounts", [])
-            for mi, m in enumerate(mounts):
-                if m.get("name") == "injected-tools":
-                    ops.append({"op": "remove",
-                                "path": f"/spec/template/components/{editor_idx}/container/volumeMounts/{mi}"})
-                    break
 
     return ops
 
@@ -593,7 +678,10 @@ def cmd_remove(tools, hot):
 
     all_ops = []
     for tool in tools:
-        all_ops.extend(build_remove_ops(tool, ws, also_removing=tools))
+        all_ops.extend(build_remove_ops(tool, ws))
+    # shared infrastructure (volume, editor mount) is removed at most once,
+    # and only when no injector survives the whole batch
+    all_ops.extend(shared_infra_remove_ops(ws, tools))
 
     # Sort remove ops by descending index to avoid shifting
     all_ops.sort(key=_remove_sort_key, reverse=True)
