@@ -159,48 +159,12 @@ Optional `editor` fields:
 - `memoryLimit` — minimum editor memory (e.g., `"1024Mi"` for memory-intensive tools)
 - `postStart` — shell command to run in the editor container after start (e.g., creating config directories)
 
-### 5. Tool list — 4 locations to update
+### 5. Tool registration
 
-The tool list is hardcoded in 4 places that must stay in sync:
-
-| File | Location | Format |
-|------|----------|--------|
-| `Makefile` | Line ~16, `TOOLS :=` | Space-separated |
-| `.github/workflows/pr.yml` | `TOOLS=` in `set-matrix` step | Space-separated string |
-| `.github/workflows/release.yml` | `matrix.tool` | YAML list of `{name, dockerfile}` objects |
-| `.github/workflows/version-bump.yml` | `matrix.tool` | YAML list with `{name, source, repo/package, arg_name}` |
-
-**pr.yml** — append to the `TOOLS` string:
-```bash
-TOOLS='opencode goose claude-code kilocode gemini-cli tmux python3 gh <new-tool>'
-```
-
-**release.yml** — add a matrix entry:
-```yaml
-- name: <new-tool>
-  dockerfile: dockerfiles/<new-tool>
-```
-Add `platforms: linux/amd64,linux/arm64,linux/s390x` if the tool supports extra architectures (default is `linux/amd64,linux/arm64`).
-
-**version-bump.yml** — add a matrix entry based on the upstream version source:
-
-GitHub releases:
-```yaml
-- name: <new-tool>
-  source: github
-  repo: <org>/<repo>
-  arg_name: <TOOL>_VERSION
-```
-
-npm:
-```yaml
-- name: <new-tool>
-  source: npm
-  package: "@scope/package"
-  arg_name: <TOOL>_VERSION
-```
-
-Add `strip_v: true` if the upstream tag has a `v` prefix but your VERSION file does not.
+The PR and release build matrices are derived at run time from
+`inject-tool/registry.json`. The manual tool lists are `Makefile` `TOOLS`, the
+`version-bump.yml` matrix and dispatch choices, and the `inject-tool/README.md`
+table. `check-tool-registration` enforces that these lists stay in sync.
 
 ## AI Agent Tools — Additional Steps
 
@@ -239,12 +203,18 @@ Add the provider (if new) to the `providers` array and the tool to the `tools` a
 
 The `binary` and `pattern` fields must match what you set in `inject-tool/registry.json`. CI validates this on every PR.
 
+One slug may have several dashboard entries with disjoint `arch` lists, as with
+OpenCode's init and bundle entries.
+
+`make validate-dashboard-registry` runs the registry validator and its unit
+tests.
+
 ## Verification Checklist
 
 - [ ] `docker build -t test dockerfiles/<tool>/` succeeds
 - [ ] `docker inspect test` shows correct `TOOL_NAME` and `TOOL_VERSION` env vars
 - [ ] `inject-tool/registry.json` is valid JSON
-- [ ] Tool list matches in all 4 locations (Makefile, pr.yml, release.yml, version-bump.yml)
+- [ ] `check-tool-registration` passes (Makefile, version-bump, inject-tool README)
 - [ ] For AI tools: `make validate-dashboard-registry` passes
 
 ## Deploying to a Cluster

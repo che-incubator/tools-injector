@@ -6,14 +6,19 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 
 | Tool | Pattern | Image | Architectures |
 |------|---------|-------|---------------|
-| opencode | init | `quay.io/che-incubator/tools-injector/opencode:next` | amd64, arm64 |
+| opencode | init (amd64, arm64), bundle (s390x, ppc64le) | `quay.io/che-incubator/tools-injector/opencode:next` | amd64, arm64, s390x, ppc64le |
 | goose | init | `quay.io/che-incubator/tools-injector/goose:next` | amd64, arm64 |
+| codex | init | `quay.io/che-incubator/tools-injector/codex:next` | amd64, arm64 |
 | claude-code | init | `quay.io/che-incubator/tools-injector/claude-code:next` | amd64, arm64 |
 | gemini-cli | bundle | `quay.io/che-incubator/tools-injector/gemini-cli:next` | amd64, arm64, s390x, ppc64le |
 | kilocode | bundle | `quay.io/che-incubator/tools-injector/kilocode:next` | amd64, arm64 |
 | tmux | init | `quay.io/che-incubator/tools-injector/tmux:next` | amd64, arm64 |
-| gh | init | `quay.io/che-incubator/tools-injector/gh:next` | amd64, arm64 |
-| python3 | init | `quay.io/che-incubator/tools-injector/python3:next` | amd64, arm64 |
+| python3 | bundle | `quay.io/che-incubator/tools-injector/python3:next` | amd64, arm64 |
+
+On s390x and ppc64le the `opencode:next` index serves the Node headless bundle
+(`run`, `serve`, `models`, `providers`, `--version`, `--help`); the interactive
+OpenTUI is unavailable there. The `inject-tool` CLI keeps the native `init`
+pattern and fails with an explanatory message on those architectures.
 
 **Init pattern**: Single binary copied to a shared volume via preStart init container.
 **Bundle pattern**: Node.js tool + runtime bundled at `/opt/<tool>/`, copied via init container.
@@ -52,10 +57,27 @@ The `inject-tool` CLI patches the DevWorkspace CR via the Kubernetes API, which 
 inject-tool list              # List available tools
 inject-tool <tool>            # Inject a tool
 inject-tool remove <tool>     # Remove an injected tool
-inject-tool <tool> --hot      # Hot-inject without restart
+inject-tool <tool> --hot      # Hot-inject an init tool without restart
 ```
 
+`--hot` works only for `init` tools. `bundle` tools require a workspace restart.
+
 See [inject-tool/README.md](inject-tool/README.md) for details.
+
+### Dashboard tools
+
+The dashboard registry lists three tools:
+
+| Dashboard tool | Pattern | Architectures |
+|----------------|---------|---------------|
+| Claude Code | init | amd64, arm64 |
+| Gemini CLI | bundle | amd64, arm64, s390x, ppc64le |
+| OpenCode | init | amd64, arm64 |
+| OpenCode (headless) | bundle | s390x, ppc64le |
+
+On s390x and ppc64le, **OpenCode (headless)** provides the Node bundle commands
+`run`, `serve`, `models`, `providers`, `--version`, and `--help`; the interactive
+OpenTUI is unavailable.
 
 ## Setup
 
@@ -67,7 +89,11 @@ inject-tool/setup.sh <operator-namespace>
 
 This creates two ConfigMaps:
 - **`inject-tool`** — labeled for Che operator replication (`workspaces-config`) and DWO automount. The operator syncs it to every user namespace; DWO mounts the files at `/usr/local/bin/` in every workspace.
-- **`ai-tool-registry`** — the dashboard AI registry (read by the Dashboard AI Provider Selector)
+- **`ai-tool-registry`** — the dashboard AI registry (read by the Dashboard AI Provider Selector), labeled `app.kubernetes.io/component=ai-tool-registry` and `app.kubernetes.io/part-of=che.eclipse.org`
+
+The registry lists Claude Code, Gemini CLI, and OpenCode only; other tools are
+CLI-only. `ai-tool-registry` replaces the never-shipped `tools-injector-registry`
+name.
 
 To update inject-tool: edit the files, re-run `setup.sh`. The operator syncs changes to all user namespaces. Users must restart their workspace to pick up updates.
 
