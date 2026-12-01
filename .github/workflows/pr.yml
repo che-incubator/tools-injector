@@ -19,6 +19,7 @@ jobs:
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       has_tools: ${{ steps.set-matrix.outputs.has_tools }}
+      has_opencode: ${{ steps.set-matrix.outputs.has_opencode }}
     steps:
       - name: "Checkout source code"
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -48,6 +49,9 @@ jobs:
           MATRIX="["
           FIRST=true
           for TOOL in $TOOLS; do
+            if [ "$TOOL" = "opencode" ]; then
+              continue
+            fi
             if [ "$REBUILD_ALL" = "true" ] || grep -q "^dockerfiles/${TOOL}/" changed_files.txt; then
               if [ "$FIRST" = "true" ]; then
                 FIRST=false
@@ -62,6 +66,12 @@ jobs:
               MATRIX="${MATRIX}{\"name\":\"${TOOL}\",\"dockerfile\":\"dockerfiles/${TOOL}\",\"platforms\":\"${PLATFORMS}\"}"
             fi
           done
+          HAS_OPENCODE=false
+          if [ "$REBUILD_ALL" = "true" ] || grep -q '^dockerfiles/opencode/' changed_files.txt \
+            || grep -q '^tests/opencode-' changed_files.txt; then
+            HAS_OPENCODE=true
+          fi
+          echo "has_opencode=${HAS_OPENCODE}" >> "$GITHUB_OUTPUT"
           MATRIX="${MATRIX}]"
 
           if [ "$MATRIX" = "[]" ]; then
@@ -175,6 +185,15 @@ jobs:
             -H "Content-Type: application/json" \
             -d "{\"expiration\": ${EXPIRATION}}" \
             "https://quay.io/api/v1/repository/che-incubator/tools-injector%2F${{ matrix.tool.name }}/tag/${{ env.TAG }}"
+
+  build-opencode:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.has_opencode == 'true'
+    uses: ./.github/workflows/opencode-multiarch.yml
+    with:
+      tag: pr-${{ github.event.pull_request.number }}
+      expire_days: '14'
+    secrets: inherit
 
   check-tool-registration:
     runs-on: ubuntu-latest
