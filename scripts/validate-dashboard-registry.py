@@ -46,7 +46,16 @@ def validate(inject, dashboard):
         expected = inject_tools[slug]["pattern"]
         if not any(e.get("pattern") == expected for e in entries):
             errors.append(f"{slug}: no dashboard entry uses the inject-tool pattern '{expected}'")
-        archs = [a for e in entries for a in e.get("arch", [])]
+        arch_lists = []
+        for entry in entries:
+            arch = entry.get("arch")
+            if len(entries) > 1 and (not isinstance(arch, list) or not arch):
+                errors.append(
+                    f"{slug}: entry '{entry.get('name')}' must declare arch "
+                    "when a slug has several entries"
+                )
+            arch_lists.append(arch if isinstance(arch, list) else [])
+        archs = [arch for arch_list in arch_lists for arch in arch_list]
         if len(archs) != len(set(archs)):
             errors.append(f"{slug}: arch lists overlap between dashboard entries")
 

@@ -44,6 +44,12 @@ class ValidateTest(unittest.TestCase):
         errors = self.check([tool(pattern="bundle", arch=["amd64"])])
         self.assertTrue(any("inject-tool pattern 'init'" in e for e in errors), errors)
 
+    def test_multiple_entries_require_arch_lists(self):
+        without_arch = tool()
+        del without_arch["arch"]
+        errors = self.check([without_arch, tool(pattern="bundle", arch=["amd64"])])
+        self.assertTrue(any("must declare arch" in e for e in errors), errors)
+
     def test_overlapping_arch_lists_are_rejected(self):
         errors = self.check([tool(), tool(pattern="bundle", arch=["amd64"])])
         self.assertTrue(any("overlap" in e for e in errors), errors)
