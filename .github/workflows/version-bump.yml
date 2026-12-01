@@ -372,6 +372,9 @@ jobs:
 
           echo -n "${LATEST}" > "dockerfiles/${TOOL}/VERSION"
           sed -i "s/^ARG ${ARG_NAME}=.*/ARG ${ARG_NAME}=${LATEST}/" "dockerfiles/${TOOL}/Dockerfile"
+          if [ -f "dockerfiles/${TOOL}/Dockerfile.node" ]; then
+            sed -i "s/^ARG ${ARG_NAME}=.*/ARG ${ARG_NAME}=${LATEST}/" "dockerfiles/${TOOL}/Dockerfile.node"
+          fi
           if [ -n "$RELEASE_ARG_NAME" ]; then
             sed -i "s/^ARG ${RELEASE_ARG_NAME}=.*/ARG ${RELEASE_ARG_NAME}=${LATEST_RELEASE}/" "dockerfiles/${TOOL}/Dockerfile"
           fi
@@ -408,7 +411,11 @@ jobs:
           open(path, "w").write(text)
           EOF
 
-          git add "dockerfiles/${TOOL}/VERSION" "dockerfiles/${TOOL}/Dockerfile" "inject-tool/registry.json"
+          EXTRA=""
+          if [ -f "dockerfiles/${TOOL}/Dockerfile.node" ]; then
+            EXTRA="dockerfiles/${TOOL}/Dockerfile.node"
+          fi
+          git add "dockerfiles/${TOOL}/VERSION" "dockerfiles/${TOOL}/Dockerfile" ${EXTRA} "inject-tool/registry.json"
           git commit -s -m "bump(${TOOL}): ${CURRENT} → ${LATEST}"
 
           # existing_pr found no open PR on this branch, so overwriting a leftover copy is intended.

@@ -109,6 +109,10 @@ jobs:
                   "Dockerfile ARG": match.group(1) if match else None,
                   "registry.json": entry.get("version"),
               }
+              node_dockerfile = pathlib.Path(f"dockerfiles/{tool}/Dockerfile.node")
+              if node_dockerfile.exists():
+                  node_match = re.search(rf"^ARG {arg_name}=(\S+)$", node_dockerfile.read_text(), re.M)
+                  sources["Dockerfile.node ARG"] = node_match.group(1) if node_match else None
               for where, value in sources.items():
                   if value != expected:
                       failures.append(f"{tool}: {where} is {value!r}, VERSION file says {expected!r}")
