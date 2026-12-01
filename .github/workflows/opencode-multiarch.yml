@@ -99,8 +99,12 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
+          if [ -z "${{ secrets.QUAY_TOKEN }}" ]; then
+            echo "::warning::QUAY_TOKEN is not set; tag ${TAG} will not expire"
+            exit 0
+          fi
           EXPIRATION=$(date -u -d "+${{ inputs.expire_days }} days" +%s)
-          curl -s -X PUT \
+          curl --fail-with-body --silent --show-error -X PUT \
             -H "Authorization: Bearer ${{ secrets.QUAY_TOKEN }}" \
             -H "Content-Type: application/json" \
             -d "{\"expiration\": ${EXPIRATION}}" \

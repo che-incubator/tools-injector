@@ -68,7 +68,8 @@ jobs:
           done
           HAS_OPENCODE=false
           if [ "$REBUILD_ALL" = "true" ] || grep -q '^dockerfiles/opencode/' changed_files.txt \
-            || grep -q '^tests/opencode-' changed_files.txt; then
+            || grep -q '^tests/opencode-' changed_files.txt \
+            || grep -q '^\.github/workflows/opencode-' changed_files.txt; then
             HAS_OPENCODE=true
           fi
           echo "has_opencode=${HAS_OPENCODE}" >> "$GITHUB_OUTPUT"
