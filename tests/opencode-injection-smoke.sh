@@ -22,7 +22,14 @@ else
     fi
 fi
 cli="$scratch/injected-tools/bin/opencode"
-export HOME=/proc/1
+if [ "$pattern" = bundle ]; then
+    # The bundle launcher redirects XDG dirs, so it must survive a read-only HOME.
+    export HOME=/proc/1
+else
+    # Native init injection requires a writable HOME (README prerequisites).
+    export HOME="$scratch/home"
+    mkdir -p "$HOME"
+fi
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 actual=$("$cli" --version)
 test "$actual" = "${OPENCODE_EXPECTED_VERSION#v}"
