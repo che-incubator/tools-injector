@@ -77,7 +77,7 @@ match the CLI pattern; and the arch arrays of one slug must be disjoint.
 Port from current `che-ai-tool-images` main, adapted to this repo:
 
 - `dockerfiles/opencode/Dockerfile.node`
-- `dockerfiles/opencode-node/{build.ts,node-cli.ts,opencode.sh,package.json,package-lock.json}`
+- `dockerfiles/opencode/node/{build.ts,node-cli.ts,opencode.sh,package.json,package-lock.json}`
 - `tests/opencode-injection-smoke.sh`, `tests/opencode-node-acceptance.mjs`
 
 Set `OPENCODE_VERSION` to the current tools-injector pin (`v1.19.6`) in
