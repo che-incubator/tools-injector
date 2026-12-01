@@ -9,15 +9,33 @@ entry, tracked in [issue #244](https://github.com/che-incubator/tools-injector/i
 ```bash
 inject-tool opencode-v2
 # After the workspace restarts:
-opencode-v2 --version
-opencode-v2
+opencode --version
+opencode
 ```
 
-The upstream `opencode` executable is installed as `/usr/local/bin/opencode-v2`.
-The distinct name prevents the shared volume and PATH symlink from overwriting
-the v1 binary. It also keeps `inject-tool list` version probes and hot removal
-independent for each entry. For a Dev Spaces AI tool registry, use
-`binary: opencode-v2`, `pattern: init`, and the `opencode-v2` injector image.
+The image and registry entry are named `opencode-v2`, while the executable keeps
+its upstream name at `/usr/local/bin/opencode`. Injection makes v2 available as
+the standard `opencode` command, so existing terminal commands and integrations
+do not need an executable-name change. For a Dev Spaces AI tool registry, use
+`binary: opencode`, `pattern: init`, and the `opencode-v2` injector image.
+
+Select one OpenCode stream per workspace. Both injectors write
+`/injected-tools/opencode`, so configuring both would make the active version
+depend on which injector runs last. To switch an existing v1 injection to v2:
+
+```bash
+inject-tool remove opencode
+# After the workspace restarts:
+inject-tool opencode-v2
+# After the workspace restarts:
+opencode --version
+```
+
+For dashboard-managed injection, deselect the v1 tool when selecting v2.
+Both registry entries probe the same executable; use the Status column in
+`inject-tool list` to identify the configured stream. Hot injection also
+replaces this shared executable and does not change the configured stream;
+use the regular injection flow for a persistent switch.
 
 ## Usage in a DevWorkspace
 
@@ -30,7 +48,7 @@ components:
     container:
       image: quay.io/che-incubator/tools-injector/opencode-v2:next
       command: ["/bin/cp"]
-      args: ["/usr/local/bin/opencode-v2", "/injected-tools/opencode-v2"]
+      args: ["/usr/local/bin/opencode", "/injected-tools/opencode"]
       memoryLimit: 64Mi
       mountSources: false
       volumeMounts:
@@ -67,16 +85,17 @@ repository and make it public before publishing images for workspace use.
 
 ## Migration and eventual removal
 
-The separate executable name does not isolate configuration, credentials, or
-session data. Review the [upstream v1 migration guide](https://opencode.ai/docs/migrate-v1/),
+The streams share the command name, configuration, credentials, and session
+data. Review the [upstream v1 migration guide](https://opencode.ai/docs/migrate-v1/),
 including plugin and server API changes, before using v2 with existing state.
 Do not point v1 at configuration converted to the native v2 format.
 
 When maintainers decide to move the canonical `opencode` entry to v2, update its
 version discovery and pins, document the change, and migrate consumers back to
-that image and command. Retire this temporary directory, registry entry, and
-build/update registrations together after consumers have migrated; changing
-upstream's default should not silently remove this image or switch v1 users.
+that image; the command remains `opencode`. Retire this temporary directory,
+registry entry, and build/update registrations together after consumers have
+migrated; changing upstream's default should not silently remove this image
+or switch v1 users.
 
 ## Local build
 

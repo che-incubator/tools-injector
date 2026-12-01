@@ -44,10 +44,10 @@
       }
     },
     "opencode-v2": {
-      "description": "OpenCode v2 AI coding assistant (opencode-v2 command)",
+      "description": "OpenCode v2 AI coding assistant (opencode command)",
       "pattern": "init",
-      "src": "/usr/local/bin/opencode-v2",
-      "binary": "opencode-v2",
+      "src": "/usr/local/bin/opencode",
+      "binary": "opencode",
       "version": "v2.4.3",
       "injector": {
         "memoryLimit": "64Mi"
@@ -61,7 +61,7 @@
             "container": {
               "image": "quay.io/che-incubator/tools-injector/opencode-v2:next",
               "command": ["/bin/cp"],
-              "args": ["/usr/local/bin/opencode-v2", "/injected-tools/opencode-v2"],
+              "args": ["/usr/local/bin/opencode", "/injected-tools/opencode"],
               "memoryLimit": "64Mi",
               "mountSources": false,
               "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]

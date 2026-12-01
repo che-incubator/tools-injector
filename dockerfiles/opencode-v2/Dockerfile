@@ -19,13 +19,13 @@ RUN set -e && \
     curl -fsSL -o /tmp/opencode.tar.gz \
       "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_V2_VERSION}/opencode-linux-${ARCH}.tar.gz" && \
     tar -xzf /tmp/opencode.tar.gz -C /tmp && \
-    mv /tmp/opencode /usr/local/bin/opencode-v2 && \
-    chmod +x /usr/local/bin/opencode-v2
+    mv /tmp/opencode /usr/local/bin/opencode && \
+    chmod +x /usr/local/bin/opencode
 
-# Stage 2: Minimal runtime image. Keep the v2 binary distinct from v1.
+# Stage 2: Minimal runtime image. Preserve the upstream command name.
 FROM registry.access.redhat.com/ubi10/ubi-minimal:10.0
 
-COPY --from=builder /usr/local/bin/opencode-v2 /usr/local/bin/opencode-v2
+COPY --from=builder /usr/local/bin/opencode /usr/local/bin/opencode
 
 ARG OPENCODE_V2_VERSION
 ENV TOOL_NAME=opencode-v2 TOOL_VERSION=${OPENCODE_V2_VERSION}

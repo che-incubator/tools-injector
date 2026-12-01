@@ -20,7 +20,8 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 **Bundle pattern**: Tool + runtime bundled at `/opt/<tool>/`, copied via init container.
 
 `opencode` continues to track OpenCode v1. The temporary `opencode-v2` entry
-tracks stable v2 releases independently and installs the `opencode-v2` command.
+tracks stable v2 releases independently. Both streams install the standard
+`opencode` command; select one stream per workspace.
 See the [OpenCode v2 injector](dockerfiles/opencode-v2/README.md) for usage,
 version selection, and the eventual migration back to the canonical entry.
 
