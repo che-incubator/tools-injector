@@ -120,8 +120,8 @@ dashboard headless variant. `--hot` stays init-only and unchanged.
   PR/release matrices now come from `inject-tool/registry.json`; the
   Makefile and version-bump matrix are still manual.
 - `inject-tool/setup.sh`: remove the dead `setup-dev.sh` reference.
-- Note that `ai-tool-registry` is the implemented name; the earlier
-  `tools-injector-registry` name was never shipped.
+- Note that `ai-tool-registry` replaces the `tools-injector-registry`
+  ConfigMap created by earlier `setup.sh` versions.
 - Update the PR body to match (hand-maintained registry, no generator,
   two ConfigMaps, one OpenCode index).
 
