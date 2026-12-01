@@ -20,8 +20,8 @@ On s390x and ppc64le the `opencode:next` index serves the Node headless bundle
 (`run`, `serve`, `models`, `providers`, `--version`, `--help`); the interactive
 OpenTUI is unavailable there. CLI injection still succeeds and patches the
 DevWorkspace; when the workspace pod starts on s390x or ppc64le, the native
-OpenCode init container exits with the explanatory message, visible in the
-workspace event and pod logs.
+OpenCode init container exits with the explanatory message; check the workspace
+pod logs for the init container output.
 
 **Init pattern**: Single binary copied to a shared volume via preStart init container.
 **Bundle pattern**: Tool + runtime bundled at `/opt/<tool>/`, copied via init container.
