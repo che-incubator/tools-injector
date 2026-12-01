@@ -9,6 +9,7 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 | opencode | init (amd64, arm64), bundle (s390x, ppc64le) | `quay.io/che-incubator/tools-injector/opencode:next` | amd64, arm64, s390x, ppc64le |
 | goose | init | `quay.io/che-incubator/tools-injector/goose:next` | amd64, arm64 |
 | codex | init | `quay.io/che-incubator/tools-injector/codex:next` | amd64, arm64 |
+| gh | init | `quay.io/che-incubator/tools-injector/gh:next` | amd64, arm64 |
 | claude-code | init | `quay.io/che-incubator/tools-injector/claude-code:next` | amd64, arm64 |
 | gemini-cli | bundle | `quay.io/che-incubator/tools-injector/gemini-cli:next` | amd64, arm64, s390x, ppc64le |
 | kilocode | bundle | `quay.io/che-incubator/tools-injector/kilocode:next` | amd64, arm64 |
@@ -17,11 +18,13 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 
 On s390x and ppc64le the `opencode:next` index serves the Node headless bundle
 (`run`, `serve`, `models`, `providers`, `--version`, `--help`); the interactive
-OpenTUI is unavailable there. The `inject-tool` CLI keeps the native `init`
-pattern and fails with an explanatory message on those architectures.
+OpenTUI is unavailable there. CLI injection still succeeds and patches the
+DevWorkspace; when the workspace pod starts on s390x or ppc64le, the native
+OpenCode init container exits with the explanatory message, visible in the
+workspace event and pod logs.
 
 **Init pattern**: Single binary copied to a shared volume via preStart init container.
-**Bundle pattern**: Node.js tool + runtime bundled at `/opt/<tool>/`, copied via init container.
+**Bundle pattern**: Tool + runtime bundled at `/opt/<tool>/`, copied via init container.
 
 ## Prerequisites
 

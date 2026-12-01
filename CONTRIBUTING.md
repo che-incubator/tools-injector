@@ -201,10 +201,10 @@ Add the provider (if new) to the `providers` array and the tool to the `tools` a
 }
 ```
 
-The `binary` and `pattern` fields must match what you set in `inject-tool/registry.json`. CI validates this on every PR.
-
-One slug may have several dashboard entries with disjoint `arch` lists, as with
-OpenCode's init and bundle entries.
+`binary` must match `inject-tool/registry.json`; at least one dashboard entry
+per slug must use the CLI registry's `pattern`. Additional entries may use
+another pattern only when all `arch` lists for that slug are present and
+disjoint. CI validates this on every PR.
 
 `make validate-dashboard-registry` runs the registry validator and its unit
 tests.
