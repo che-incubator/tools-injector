@@ -94,9 +94,12 @@ This creates two ConfigMaps:
 - **`inject-tool`** — labeled for Che operator replication (`workspaces-config`) and DWO automount. The operator syncs it to every user namespace; DWO mounts the files at `/usr/local/bin/` in every workspace.
 - **`ai-tool-registry`** — the dashboard AI registry (read by the Dashboard AI Provider Selector), labeled `app.kubernetes.io/component=ai-tool-registry` and `app.kubernetes.io/part-of=che.eclipse.org`
 
-The registry lists Claude Code, Gemini CLI, and OpenCode only; other tools are
-CLI-only. `ai-tool-registry` replaces the never-shipped `tools-injector-registry`
-name.
+The registry lists Claude Code, Gemini CLI, and OpenCode. Other tools are
+CLI-only. Architecture-aware filtering requires Che Dashboard 7.122.0 or later.
+
+`ai-tool-registry` is the new ConfigMap name. If an older version of `setup.sh`
+created `tools-injector-registry`, re-run `setup.sh` and delete the old ConfigMap
+from the operator namespace.
 
 To update inject-tool: edit the files, re-run `setup.sh`. The operator syncs changes to all user namespaces. Users must restart their workspace to pick up updates.
 
@@ -119,12 +122,15 @@ make docker-build-local-opencode
 # Build multi-arch (amd64+arm64), no push
 make docker-build-opencode
 
-# Build and push multi-arch (requires docker buildx + registry login)
-make docker-opencode
+# Build and push another tool (requires docker buildx + registry login)
+make docker-goose
 
 # Build all tools
 make docker-build-all
 ```
+
+OpenCode's published tag must stay a four-architecture index, so builds and
+publishing for that tag run in the [release workflow](.github/workflows/opencode-multiarch.yml).
 
 ## Vertex AI Authentication
 

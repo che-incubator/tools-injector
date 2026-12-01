@@ -5,6 +5,7 @@ import argparse
 import copy
 import json
 import os
+import platform
 import re
 import shutil
 import ssl
@@ -517,6 +518,10 @@ def hot_inject(tool):
         die(f"--hot is only supported for init container tools. Use 'inject-tool {tool}' (without --hot) instead.")
     if subprocess.run(["which", "oc"], capture_output=True).returncode != 0:
         die(f"--hot mode requires the 'oc' CLI. Use 'inject-tool {tool}' (without --hot) for default mode.")
+    if tool == "opencode":
+        machine = platform.machine()
+        if machine not in ("x86_64", "amd64", "aarch64", "arm64"):
+            die(f"OpenCode native binary is unavailable on {machine}; use the Dashboard 'OpenCode (headless)' entry")
 
     image = tool_image(tool)
     binary_src = reg_tool["src"]

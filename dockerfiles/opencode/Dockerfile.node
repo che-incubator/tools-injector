@@ -53,12 +53,12 @@ COPY --from=node-source /build/LICENSE /opt/opencode/LICENSE.opencode
 COPY --from=node-native /opt/node/LICENSE /opt/opencode/LICENSE.node
 COPY dockerfiles/opencode/node/opencode.sh /opt/opencode/bin/opencode
 RUN chmod 755 /opt/opencode/bin/opencode && ln -s /opt/opencode/bin/opencode /usr/local/bin/opencode
-LABEL org.opencontainers.image.source="https://github.com/che-incubator/che-ai-tool-images" \
+LABEL org.opencontainers.image.source="https://github.com/che-incubator/tools-injector" \
       io.eclipse.che.ai-tool.pattern="bundle" \
       org.opencontainers.image.revision="${TOOL_IMAGES_REVISION}" \
       org.opencontainers.image.version="${OPENCODE_VERSION}" \
       org.opencontainers.image.description="OpenCode s390x/ppc64le headless CLI; interactive OpenTUI is unavailable"
-ENV PATH="/opt/opencode/bin:${PATH}"
+ENV PATH="/opt/opencode/bin:${PATH}" TOOL_NAME=opencode TOOL_VERSION=${OPENCODE_VERSION}
 USER 10001
 RUN --mount=type=bind,source=tests,target=/validation \
     OPENCODE_EXPECTED_VERSION="$OPENCODE_VERSION" sh /validation/opencode-injection-smoke.sh

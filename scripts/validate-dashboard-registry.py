@@ -12,6 +12,14 @@ INJECT_REGISTRY = os.path.join(ROOT_DIR, "inject-tool", "registry.json")
 DASHBOARD_REGISTRY = os.path.join(ROOT_DIR, "dashboard", "registry.json")
 
 VALID_PATTERNS = {"init", "bundle"}
+CANONICAL_ARCHS = {
+    "amd64": "amd64",
+    "x86_64": "amd64",
+    "arm64": "arm64",
+    "aarch64": "arm64",
+    "s390x": "s390x",
+    "ppc64le": "ppc64le",
+}
 
 
 def validate(inject, dashboard):
@@ -46,16 +54,24 @@ def validate(inject, dashboard):
         expected = inject_tools[slug]["pattern"]
         if not any(e.get("pattern") == expected for e in entries):
             errors.append(f"{slug}: no dashboard entry uses the inject-tool pattern '{expected}'")
-        arch_lists = []
+        archs = []
         for entry in entries:
+            if "arch" not in entry:
+                if len(entries) > 1:
+                    errors.append(
+                        f"{slug}: entry '{entry.get('name')}' must declare arch "
+                        "when a slug has several entries"
+                    )
+                continue
             arch = entry.get("arch")
-            if len(entries) > 1 and (not isinstance(arch, list) or not arch):
-                errors.append(
-                    f"{slug}: entry '{entry.get('name')}' must declare arch "
-                    "when a slug has several entries"
-                )
-            arch_lists.append(arch if isinstance(arch, list) else [])
-        archs = [arch for arch_list in arch_lists for arch in arch_list]
+            if not isinstance(arch, list) or not arch or not all(isinstance(value, str) for value in arch):
+                errors.append(f"{slug}: arch must be a non-empty list")
+                continue
+            for value in arch:
+                if value not in CANONICAL_ARCHS:
+                    errors.append(f"{slug}: unsupported arch '{value}'")
+                else:
+                    archs.append(CANONICAL_ARCHS[value])
         if len(archs) != len(set(archs)):
             errors.append(f"{slug}: arch lists overlap between dashboard entries")
 

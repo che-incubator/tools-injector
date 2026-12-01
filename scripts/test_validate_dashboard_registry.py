@@ -54,6 +54,20 @@ class ValidateTest(unittest.TestCase):
         errors = self.check([tool(), tool(pattern="bundle", arch=["amd64"])])
         self.assertTrue(any("overlap" in e for e in errors), errors)
 
+    def test_arch_must_be_a_non_empty_list_of_strings(self):
+        for arch in ("amd64", None, [], [1]):
+            with self.subTest(arch=arch):
+                self.assertEqual(self.check([tool(arch=arch)]), ["opencode: arch must be a non-empty list"])
+
+    def test_unsupported_arch_is_rejected(self):
+        self.assertEqual(self.check([tool(arch=["riscv64"])]), ["opencode: unsupported arch 'riscv64'"])
+
+    def test_arch_aliases_overlap(self):
+        for alias, canonical in (("aarch64", "arm64"), ("x86_64", "amd64")):
+            with self.subTest(alias=alias):
+                errors = self.check([tool(arch=[alias]), tool(pattern="bundle", arch=[canonical])])
+                self.assertEqual(errors, ["opencode: arch lists overlap between dashboard entries"])
+
     def test_unknown_provider_is_rejected(self):
         errors = self.check([tool(providerId="missing")])
         self.assertTrue(any("unknown provider" in e for e in errors), errors)
