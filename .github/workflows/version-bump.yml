@@ -325,9 +325,19 @@ jobs:
       - name: "Compare versions"
         if: inputs.tool == '' || inputs.tool == matrix.tool.name
         id: compare
+        env:
+          RELEASE_MAJOR: ${{ matrix.tool.release_major }}
         run: |
           CURRENT="${{ steps.current.outputs.version }}"
           LATEST="${{ steps.latest.outputs.version }}"
+          # A removed release can make per-major discovery return an older tag.
+          # Like the python-build-standalone guard, never move these pins backwards.
+          if [ -n "$RELEASE_MAJOR" ] && [ "$CURRENT" != "$LATEST" ] && \
+             [ "$LATEST" = "$(printf '%s\n%s\n' "$LATEST" "$CURRENT" | sort -V | head -1)" ]; then
+            echo "::warning::Latest ${{ matrix.tool.name }} ${LATEST} is lower than current ${CURRENT}; keeping ${CURRENT}"
+            echo "needs_bump=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Compares the Python version only: a PBS rebuild with the same 3.13 patch (e.g. refreshed
           # bundled OpenSSL/SQLite) is deliberately not picked up. Upgrade path: also compare the
           # PYTHON3_PBS_RELEASE pin when this needs to cover rebuilds.

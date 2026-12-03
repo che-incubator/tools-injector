@@ -79,6 +79,7 @@ setup automatically.
 - Update discovery filters non-draft, non-prerelease GitHub releases by major
   version and selects the highest numeric version. It does not rely on GitHub's
   `Latest` designation, which upstream currently reserves for v1.
+- Older candidates do not trigger a bump if an upstream release disappears.
 
 Maintainers must create the `che-incubator/tools-injector/opencode-v2` Quay
 repository and make it public before publishing images for workspace use.
