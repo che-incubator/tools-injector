@@ -10,6 +10,8 @@ ARG TARGETARCH
 
 RUN apk add --no-cache curl tar gzip
 
+# Keep grep as a separate step: no matching checksum entry returns a nonzero
+# status, so the && chain fails the build before sha256sum runs.
 RUN set -e && \
     case "${TARGETARCH}" in \
       amd64) ARCH="x64" ;; \
