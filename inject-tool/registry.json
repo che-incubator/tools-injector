@@ -12,7 +12,7 @@
   },
   "tools": {
     "opencode": {
-      "description": "AI coding assistant by OpenCode",
+      "description": "OpenCode v1 AI coding assistant (opencode command)",
       "pattern": "init",
       "src": "/usr/local/bin/opencode",
       "binary": "opencode",

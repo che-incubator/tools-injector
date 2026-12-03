@@ -6,6 +6,10 @@ entry, tracked in [issue #244](https://github.com/che-incubator/tools-injector/i
 
 ## Usage
 
+If the workspace already has OpenCode configuration or session data,
+[back it up before switching](#back-up-before-switching), including before
+the first v2 launch or a hot injection.
+
 ```bash
 inject-tool opencode-v2
 # After the workspace restarts:
@@ -81,22 +85,86 @@ setup automatically.
   `Latest` designation, which upstream currently reserves for v1.
 - Older candidates do not trigger a bump if an upstream release disappears.
 
-Maintainers must create the `che-incubator/tools-injector/opencode-v2` Quay
-repository and make it public before publishing images for workspace use.
+## Back up before switching
+
+Stop OpenCode clients and servers before copying configuration and session
+data. From the project root, run this in the workspace before switching to v2.
+The example uses the persistent projects volume, since a workspace's home
+directory may be ephemeral. If your workspace uses a different persistent
+mount, change `backup_parent` accordingly.
+
+```bash
+(
+  set -eu
+  umask 077
+  backup_parent="${PROJECTS_ROOT:-/projects}/.opencode-backups"
+  mkdir -p "$backup_parent"
+  backup_dir=$(mktemp -d "$backup_parent/v1.XXXXXX")
+  config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+  data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
+  state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+
+  # Copy directory contents, including when the source directory is a symlink.
+  [ ! -d "$config_dir" ] || cp -a "$config_dir/." "$backup_dir/config"
+  [ ! -d "$data_dir" ] || cp -a "$data_dir/." "$backup_dir/data"
+  [ ! -d "$state_dir" ] || cp -a "$state_dir/." "$backup_dir/state"
+  for item in opencode.json opencode.jsonc .opencode; do
+    if [ -e "$item" ]; then
+      mkdir -p "$backup_dir/project"
+      if [ -d "$item" ]; then
+        cp -a "$item/." "$backup_dir/project/$item"
+      else
+        cp -L "$item" "$backup_dir/project/$item"
+      fi
+    fi
+  done
+  if [ -n "${OPENCODE_CONFIG:-}" ] && [ -f "$OPENCODE_CONFIG" ]; then
+    cp -L "$OPENCODE_CONFIG" "$backup_dir/custom-config"
+  fi
+  if [ -n "${OPENCODE_CONFIG_DIR:-}" ] && [ -d "$OPENCODE_CONFIG_DIR" ]; then
+    cp -a "$OPENCODE_CONFIG_DIR/." "$backup_dir/custom-config-dir"
+  fi
+  printf 'OpenCode v1 backup: %s\n' "$backup_dir"
+)
+```
+
+Record the printed backup path and any XDG or custom configuration paths used;
+shell variables do not survive the injection restart. Back up other projects'
+OpenCode configuration separately if you will use v2 there too. Keep the backup
+private: the data directory can contain provider credentials.
+
+To return to v1 after v2 has changed configuration or state, stop all OpenCode
+processes, preserve the current v2 files separately, and restore the saved
+directories and project/custom configuration to their original locations.
+Replace the v2 contents rather than merging the backup into them, including
+clearing v2-created configuration that was absent from the backup. For mounted
+directories, restore their contents without removing the mount point. Then
+remove the v2 injector and select v1 before launching OpenCode again.
 
 ## Migration and eventual removal
 
 The streams share the command name, configuration, credentials, and session
 data. Review the [upstream v1 migration guide](https://opencode.ai/docs/migrate-v1/),
 including plugin and server API changes, before using v2 with existing state.
+V2 supports existing v1 configuration; conversion to native v2 format is optional.
 Do not point v1 at configuration converted to the native v2 format.
 
-When maintainers decide to move the canonical `opencode` entry to v2, update its
-version discovery and pins, document the change, and migrate consumers back to
-that image; the command remains `opencode`. Retire this temporary directory,
-registry entry, and build/update registrations together after consumers have
-migrated; changing upstream's default should not silently remove this image
-or switch v1 users.
+The transition trigger is upstream marking a stable v2 release as GitHub's
+`Latest`. Track the transition and retirement in
+[issue #244](https://github.com/che-incubator/tools-injector/issues/244):
+
+1. Announce the canonical `opencode` stream's move to v2, update its version
+   discovery and pins, and publish and verify its v2 image.
+2. Update the registry examples and consumer guidance to use the canonical image;
+   the command remains `opencode`. Document how v1 consumers can keep a pinned
+   v1 image and how v2 consumers migrate from the temporary image.
+3. Once the canonical image and migration guidance are available, retire the
+   temporary directory, registry entry, Makefile target registration, and update
+   workflow registrations together. Keep already published version-specific
+   images available for pinned consumers and rollback.
+
+The upstream `Latest` change starts this explicit migration; it does not
+automatically switch existing v1 users or delete the temporary image.
 
 ## Local build
 
