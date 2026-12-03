@@ -12,7 +12,7 @@
   },
   "tools": {
     "opencode": {
-      "description": "AI coding assistant by OpenCode",
+      "description": "OpenCode v1 AI coding assistant (opencode command)",
       "pattern": "init",
       "src": "/usr/local/bin/opencode",
       "binary": "opencode",
@@ -28,6 +28,38 @@
             "name": "opencode-injector",
             "container": {
               "image": "quay.io/che-incubator/tools-injector/opencode:next",
+              "command": ["/bin/cp"],
+              "args": ["/usr/local/bin/opencode", "/injected-tools/opencode"],
+              "memoryLimit": "64Mi",
+              "mountSources": false,
+              "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }]
+            }
+          }
+        }
+      ],
+      "editor": {
+        "volumeMounts": [{ "name": "injected-tools", "path": "/injected-tools" }],
+        "env": [],
+        "postStart": ""
+      }
+    },
+    "opencode-v2": {
+      "description": "OpenCode v2 AI coding assistant (opencode command)",
+      "pattern": "init",
+      "src": "/usr/local/bin/opencode",
+      "binary": "opencode",
+      "version": "v2.4.3",
+      "injector": {
+        "memoryLimit": "64Mi"
+      },
+      "patch": [
+        {
+          "op": "add",
+          "path": "/spec/template/components/-",
+          "value": {
+            "name": "opencode-v2-injector",
+            "container": {
+              "image": "quay.io/che-incubator/tools-injector/opencode-v2:next",
               "command": ["/bin/cp"],
               "args": ["/usr/local/bin/opencode", "/injected-tools/opencode"],
               "memoryLimit": "64Mi",
