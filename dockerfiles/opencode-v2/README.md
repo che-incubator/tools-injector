@@ -71,7 +71,7 @@ setup automatically.
 
 ## Releases and updates
 
-- Initial pin: [OpenCode v2.4.3 release notes](https://github.com/anomalyco/opencode/releases/tag/v2.4.3).
+- Current pin: see [`VERSION`](VERSION).
 - `opencode:next` stays on v1; `opencode-v2:next` follows v2.
 - The existing build workflows publish `pr-NUMBER`, `bump-v2.X.Y`, and `next`
   tags under the separate `quay.io/che-incubator/tools-injector/opencode-v2`
