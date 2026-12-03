@@ -16,9 +16,14 @@ RUN set -e && \
       arm64) ARCH="arm64" ;; \
       *) echo "Unsupported architecture: ${TARGETARCH}" && exit 1 ;; \
     esac && \
-    curl -fsSL -o /tmp/opencode.tar.gz \
+    cd /tmp && \
+    curl -fsSL --retry 3 --retry-delay 5 -O \
       "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_V2_VERSION}/opencode-linux-${ARCH}.tar.gz" && \
-    tar -xzf /tmp/opencode.tar.gz -C /tmp && \
+    curl -fsSL --retry 3 --retry-delay 5 -O \
+      "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_V2_VERSION}/SHA256SUMS" && \
+    grep " opencode-linux-${ARCH}.tar.gz" SHA256SUMS > opencode.sha256 && \
+    sha256sum -c opencode.sha256 && \
+    tar -xzf "opencode-linux-${ARCH}.tar.gz" -C /tmp && \
     mv /tmp/opencode /usr/local/bin/opencode && \
     chmod +x /usr/local/bin/opencode
 
