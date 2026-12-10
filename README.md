@@ -6,14 +6,22 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 
 | Tool | Pattern | Image | Architectures |
 |------|---------|-------|---------------|
-| opencode | init | `quay.io/che-incubator/tools-injector/opencode:next` | amd64, arm64 |
+| opencode | init (amd64, arm64), bundle (s390x, ppc64le) | `quay.io/che-incubator/tools-injector/opencode:next` | amd64, arm64, s390x, ppc64le |
 | goose | init | `quay.io/che-incubator/tools-injector/goose:next` | amd64, arm64 |
 | codex | init | `quay.io/che-incubator/tools-injector/codex:next` | amd64, arm64 |
+| gh | init | `quay.io/che-incubator/tools-injector/gh:next` | amd64, arm64 |
 | claude-code | init | `quay.io/che-incubator/tools-injector/claude-code:next` | amd64, arm64 |
-| gemini-cli | bundle | `quay.io/che-incubator/tools-injector/gemini-cli:next` | amd64, arm64 |
+| gemini-cli | bundle | `quay.io/che-incubator/tools-injector/gemini-cli:next` | amd64, arm64, s390x, ppc64le |
 | kilocode | bundle | `quay.io/che-incubator/tools-injector/kilocode:next` | amd64, arm64 |
 | tmux | init | `quay.io/che-incubator/tools-injector/tmux:next` | amd64, arm64 |
 | python3 | bundle | `quay.io/che-incubator/tools-injector/python3:next` | amd64, arm64 |
+
+On s390x and ppc64le the `opencode:next` index serves the Node headless bundle
+(`run`, `serve`, `models`, `providers`, `--version`, `--help`); the interactive
+OpenTUI is unavailable there. CLI injection still succeeds and patches the
+DevWorkspace; when the workspace pod starts on s390x or ppc64le, the native
+OpenCode init container exits with the explanatory message; check the workspace
+pod logs for the init container output.
 
 **Init pattern**: Single binary copied to a shared volume via preStart init container.
 **Bundle pattern**: Tool + runtime bundled at `/opt/<tool>/`, copied via init container.
@@ -28,38 +36,82 @@ Container images used as DevWorkspace editor or main components must meet these 
 
 > **Note:** Most injected tools are statically linked and work on any Linux distro, including Alpine (musl libc). If a tool fails with a dynamic linker error on Alpine, it may need to be rebuilt as a static binary.
 
-## Setup
+## How Tool Injection Works
 
-Deploy `inject-tool` and the tool registry to a Che namespace (requires `kubectl` or `oc` with cluster access):
+There are two ways to inject tools into DevWorkspaces:
 
-```bash
-inject-tool/setup.sh <namespace>
-```
+### 1. Che Dashboard — at workspace creation (pre-start)
 
-This creates two ConfigMaps in the namespace:
-- **`inject-tool`** — automounted into every workspace at `/usr/local/bin/` via DWO labels
-- **`tools-injector-registry`** — exposes the tool registry to Che Dashboard (labeled `app.kubernetes.io/part-of=tools-injector`)
+The Che Dashboard reads an `ai-tool-registry` ConfigMap to display the **AI Provider Selector** on the Create Workspace page. When a user selects AI tools, the dashboard adds init containers and lifecycle commands to the DevWorkspace spec before the pod starts.
 
-After setup, `inject-tool` is available in every new or restarted workspace in that namespace.
+The dashboard handles:
+- Creating init containers from the tool's `injectorImage`
+- Symlinking binaries into `/injected-tools/bin/` and adding it to `$PATH`
+- Running `setupCommand` (e.g., creating config directories)
+- Mounting the shared `injected-tools` volume on the editor container
 
-## inject-tool CLI
+Tools are available on first workspace boot — no restart needed.
 
-A Python3 CLI (deployed via ConfigMap) that automates tool injection into running DevWorkspaces:
+### 2. inject-tool CLI — in a running workspace (post-start)
+
+The `inject-tool` CLI patches the DevWorkspace CR via the Kubernetes API, which triggers a workspace restart with the injected tools:
 
 ```bash
 inject-tool list              # List available tools
 inject-tool <tool>            # Inject a tool
 inject-tool remove <tool>     # Remove an injected tool
-inject-tool <tool> --hot      # Hot-inject into running workspace
+inject-tool <tool> --hot      # Hot-inject an init tool without restart
 ```
 
-Features:
-- Auto PATH setup via `$HOME/.bashrc`
-- Auto env vars per tool (TOOL_ENV registry)
-- Auto config pre-seeding (TOOL_SETUP registry)
-- Auto memory bump +512Mi for bundle tools (overridable per tool via `editor.memoryBump`; python3 sets 0Mi)
+`--hot` works only for `init` tools. `bundle` tools require a workspace restart.
 
 See [inject-tool/README.md](inject-tool/README.md) for details.
+
+### Dashboard tools
+
+The dashboard registry lists three tools:
+
+| Dashboard tool | Pattern | Architectures |
+|----------------|---------|---------------|
+| Claude Code | init | amd64, arm64 |
+| Gemini CLI | bundle | amd64, arm64, s390x, ppc64le |
+| OpenCode | init | amd64, arm64 |
+| OpenCode (headless) | bundle | s390x, ppc64le |
+
+On s390x and ppc64le, **OpenCode (headless)** provides the Node bundle commands
+`run`, `serve`, `models`, `providers`, `--version`, and `--help`; the interactive
+OpenTUI is unavailable.
+
+## Setup
+
+Run once in the Che operator namespace. The Che operator replicates inject-tool to all user namespaces automatically:
+
+```bash
+inject-tool/setup.sh <operator-namespace>
+```
+
+This creates two ConfigMaps:
+- **`inject-tool`** — labeled for Che operator replication (`workspaces-config`) and DWO automount. The operator syncs it to every user namespace; DWO mounts the files at `/usr/local/bin/` in every workspace.
+- **`ai-tool-registry`** — the dashboard AI registry (read by the Dashboard AI Provider Selector), labeled `app.kubernetes.io/component=ai-tool-registry` and `app.kubernetes.io/part-of=che.eclipse.org`
+
+The registry lists Claude Code, Gemini CLI, and OpenCode. Other tools are
+CLI-only. Architecture-aware filtering requires Che Dashboard 7.122.0 or later.
+
+`ai-tool-registry` is the new ConfigMap name. If an older version of `setup.sh`
+created `tools-injector-registry`, re-run `setup.sh` and delete the old ConfigMap
+from the operator namespace.
+
+To update inject-tool: edit the files, re-run `setup.sh`. The operator syncs changes to all user namespaces. Users must restart their workspace to pick up updates.
+
+### Customizing the AI registry
+
+Edit `dashboard/registry.json` to add, remove, or modify AI tools and providers. Then re-run `setup.sh` to update the ConfigMap. The dashboard picks up changes automatically — no restart needed.
+
+To hide the AI selector entirely, delete the `ai-tool-registry` ConfigMap:
+
+```bash
+kubectl delete configmap ai-tool-registry -n <operator-namespace>
+```
 
 ## Building
 
@@ -70,12 +122,15 @@ make docker-build-local-opencode
 # Build multi-arch (amd64+arm64), no push
 make docker-build-opencode
 
-# Build and push multi-arch (requires docker buildx + registry login)
-make docker-opencode
+# Build and push another tool (requires docker buildx + registry login)
+make docker-goose
 
 # Build all tools
 make docker-build-all
 ```
+
+OpenCode's published tag must stay a four-architecture index, so builds and
+publishing for that tag run in the [release workflow](.github/workflows/opencode-multiarch.yml).
 
 ## Vertex AI Authentication
 

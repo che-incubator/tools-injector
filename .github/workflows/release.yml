@@ -32,6 +32,9 @@ jobs:
           MATRIX="["
           FIRST=true
           for TOOL in $TOOLS; do
+            if [ "$TOOL" = "opencode" ]; then
+              continue
+            fi
             if [ "$FIRST" = "true" ]; then
               FIRST=false
             else
@@ -83,3 +86,9 @@ jobs:
           platforms: ${{ matrix.tool.platforms || 'linux/amd64,linux/arm64' }}
           push: true
           tags: ${{ env.IMAGE }}:${{ env.TAG }}
+
+  build-opencode:
+    uses: ./.github/workflows/opencode-multiarch.yml
+    with:
+      tag: next
+    secrets: inherit
