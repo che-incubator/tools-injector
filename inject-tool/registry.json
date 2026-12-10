@@ -145,7 +145,7 @@
       "pattern": "bundle",
       "src": "/opt/gemini-cli",
       "binary": "gemini",
-      "version": "0.71.1",
+      "version": "0.72.1",
       "injector": {
         "memoryLimit": "64Mi"
       },
