@@ -82,7 +82,7 @@ setup automatically.
   image name. Use a published version-specific bump tag or digest when pinning.
 - Update discovery filters non-draft, non-prerelease GitHub releases by major
   version and selects the highest numeric version. It does not rely on GitHub's
-  `Latest` designation, which upstream currently reserves for v1.
+  `Latest` designation, which can point at any maintained major (upstream moved it to v2 in December 2026).
 - Older candidates do not trigger a bump if an upstream release disappears.
 
 ## Back up before switching
@@ -149,8 +149,8 @@ including plugin and server API changes, before using v2 with existing state.
 V2 supports existing v1 configuration; conversion to native v2 format is optional.
 Do not point v1 at configuration converted to the native v2 format.
 
-The transition trigger is upstream marking a stable v2 release as GitHub's
-`Latest`. Track the transition and retirement in
+The transition trigger — upstream marking a stable v2 release as GitHub's
+`Latest` — fired in December 2026 (v2.5.1). Track the transition and retirement in
 [issue #244](https://github.com/che-incubator/tools-injector/issues/244):
 
 1. Announce the canonical `opencode` stream's move to v2, update its version

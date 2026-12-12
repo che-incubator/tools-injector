@@ -61,7 +61,7 @@ jobs:
             repo: anomalyco/opencode
             arg_name: OPENCODE_VERSION
             release_major: '1'
-          # OpenCode keeps GitHub's Latest on v1; discover stable v2 releases separately.
+          # GitHub's Latest can point at any maintained major (it moved to v2 in Dec 2026); per-major discovery does not depend on it.
           - name: opencode-v2
             source: github
             repo: anomalyco/opencode
