@@ -1,6 +1,11 @@
-# opencode injector
+# OpenCode v1 injector
 
-UBI10-based init container image containing the [opencode](https://github.com/anomalyco/opencode) CLI binary.
+UBI10-based init container image containing the [OpenCode](https://github.com/anomalyco/opencode) v1 CLI binary.
+This entry tracks stable v1 releases. For v2, use the separate
+[`opencode-v2` injector](../opencode-v2/README.md). Both provide the `opencode`
+command, so select one stream per workspace and follow the
+[backup and migration instructions](../opencode-v2/README.md#back-up-before-switching)
+before switching.
 
 ## Usage in a DevWorkspace
 
