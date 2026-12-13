@@ -21,7 +21,6 @@ on:
           - ''
           - opencode
           - opencode-v1
-          - opencode-v2
           - goose
           - claude-code
           - kilocode
@@ -69,12 +68,6 @@ jobs:
             repo: anomalyco/opencode
             arg_name: OPENCODE_V1_VERSION
             release_major: '1'
-          # Temporary entry retired in #266. GitHub's Latest can point at any maintained major (it moved to v2 in Dec 2026); per-major discovery does not depend on it.
-          - name: opencode-v2
-            source: github
-            repo: anomalyco/opencode
-            arg_name: OPENCODE_V2_VERSION
-            release_major: '2'
           - name: goose
             source: github
             repo: block/goose

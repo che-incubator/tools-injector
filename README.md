@@ -8,7 +8,6 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 |------|---------|-------|---------------|
 | opencode | init | `quay.io/che-incubator/tools-injector/opencode:next` | amd64, arm64 |
 | opencode-v1 | init | `quay.io/che-incubator/tools-injector/opencode-v1:next` | amd64, arm64 |
-| opencode-v2 | init | `quay.io/che-incubator/tools-injector/opencode-v2:next` | amd64, arm64 |
 | goose | init | `quay.io/che-incubator/tools-injector/goose:next` | amd64, arm64 |
 | codex | init | `quay.io/che-incubator/tools-injector/codex:next` | amd64, arm64 |
 | claude-code | init | `quay.io/che-incubator/tools-injector/claude-code:next` | amd64, arm64 |
@@ -21,10 +20,10 @@ Container images and `inject-tool` CLI for injecting AI CLI tools into Eclipse C
 **Bundle pattern**: Tool + runtime bundled at `/opt/<tool>/`, copied via init container.
 
 `opencode` now tracks OpenCode v2. The explicit `opencode-v1` entry is the
-dedicated home for the v1 stream, and the temporary `opencode-v2` entry remains
-for pinned rollback until it is retired (#266). All streams install the standard
-`opencode` command; select one stream per workspace.
-See the [OpenCode injector](dockerfiles/opencode/README.md) and
+dedicated home for the v1 stream; the temporary `opencode-v2` entry has been
+retired, and its already-published images remain available for pinned rollback.
+All streams install the standard `opencode` command; select one stream per
+workspace. See the [OpenCode injector](dockerfiles/opencode/README.md) and
 [OpenCode v1 injector](dockerfiles/opencode-v1/README.md) for usage, pinning,
 and migration.
 

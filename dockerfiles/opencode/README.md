@@ -6,8 +6,8 @@ This canonical entry tracks stable **v2** releases and provides the standard
 
 - **v1:** use the explicit [`opencode-v1` injector](../opencode-v1/README.md) or
   pin a published v1 tag of the canonical image.
-- **Temporary v2 entry:** the `opencode-v2` injector is being retired; prefer
-  this canonical `opencode` image.
+- **Retired v2 entry:** the temporary `opencode-v2` injector is no longer built
+  or registered; its published images remain available for pinned rollback.
 
 All OpenCode injectors provide the same `opencode` command and write
 `/injected-tools/opencode`, so select one stream per workspace. Follow the
@@ -56,10 +56,16 @@ the default `imagePullPolicy: IfNotPresent`, a node that cached the pre-cutover
   (`quay.io/che-incubator/tools-injector/opencode-v1:next`) or pin a published
   v1 tag of the canonical image, such as `opencode:bump-v1.19.6`. The canonical
   stream no longer publishes new v1 tags.
-- **Migrating from the temporary `opencode-v2` image:** switch to the canonical
-  `opencode` image. The executable name (`opencode`) and the
-  `/injected-tools/opencode` path are unchanged. Published `opencode-v2` tags
-  remain available for pinned rollback.
+- **Migrating from the retired `opencode-v2` image:** remove the old injector,
+  then inject the canonical one:
+
+  ```bash
+  inject-tool remove opencode-v2   # accepted after retirement for cleanup
+  inject-tool opencode
+  ```
+
+  The executable name (`opencode`) and the `/injected-tools/opencode` path are
+  unchanged. Published `opencode-v2` tags remain available for pinned rollback.
 - **Switching between v1 and v2:** remove the configured injector first, then
   inject the other stream. All entries write the same executable, so configuring
   two makes the active version depend on which injector ran last. For
@@ -137,8 +143,8 @@ remove the v2 injector and select v1 before launching OpenCode again.
   `bump-v2.X.Y` tags for pinning; `opencode:bump-v2.4.5` is already published.
 - `opencode-v1:next` follows v1 at `v1.19.6`. The canonical image keeps its
   published v1 tags (for example `opencode:bump-v1.19.6`) for pinned rollback.
-- The temporary `opencode-v2` entry stays published until it is retired; prefer
-  the canonical image.
+- The temporary `opencode-v2` entry is retired; its published tags remain
+  available for pinned rollback.
 - Update discovery filters non-draft, non-prerelease GitHub releases by major
   version and selects the highest numeric version. It does not rely on GitHub's
   `Latest` designation, which can point at any maintained major (upstream moved

@@ -39,7 +39,6 @@ inject-tool remove opencode --hot
 |------|---------|-------------|
 | opencode | init | OpenCode v2 AI coding assistant (`opencode`) |
 | opencode-v1 | init | OpenCode v1 AI coding assistant, explicit v1 stream (`opencode`) |
-| opencode-v2 | init | OpenCode v2 AI coding assistant, temporary entry (`opencode`) |
 | goose | init | AI developer agent |
 | codex | init | OpenAI's Codex CLI |
 | claude-code | init | Anthropic's CLI for Claude |
@@ -59,10 +58,9 @@ OpenCode v1 and v2 have separate injector images, and all entries provide the
 standard `opencode` command. The canonical `opencode` entry tracks v2 and the
 explicit `opencode-v1` entry tracks v1; use `inject-tool opencode` for v2 or
 `inject-tool opencode-v1` for v1, then run `opencode` after the workspace
-restarts. The temporary `opencode-v2` entry is being retired; prefer `opencode`.
-Select one stream per workspace: remove an existing injection before injecting
-another stream. All entries probe the same executable; the Status column
-identifies which injector is configured. Follow the [injector migration
+restarts. Select one stream per workspace: remove an existing injection before
+injecting another stream. All entries probe the same executable; the Status
+column identifies which injector is configured. Follow the [injector migration
 notes](../dockerfiles/opencode/README.md) before switching.
 
 | Env Var | Default | Description |
