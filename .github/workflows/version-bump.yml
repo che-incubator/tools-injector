@@ -20,6 +20,7 @@ on:
         options:
           - ''
           - opencode
+          - opencode-v1
           - opencode-v2
           - goose
           - claude-code
@@ -60,6 +61,12 @@ jobs:
             source: github
             repo: anomalyco/opencode
             arg_name: OPENCODE_VERSION
+            release_major: '1'
+          # Explicit home for the v1 stream (see #264); the canonical opencode entry moves to v2 in #265.
+          - name: opencode-v1
+            source: github
+            repo: anomalyco/opencode
+            arg_name: OPENCODE_V1_VERSION
             release_major: '1'
           # GitHub's Latest can point at any maintained major (it moved to v2 in Dec 2026); per-major discovery does not depend on it.
           - name: opencode-v2

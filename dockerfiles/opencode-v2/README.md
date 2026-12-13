@@ -23,12 +23,15 @@ the standard `opencode` command, so existing terminal commands and integrations
 do not need an executable-name change. For a Dev Spaces AI tool registry, use
 `binary: opencode`, `pattern: init`, and the `opencode-v2` injector image.
 
-Select one OpenCode stream per workspace. Both injectors write
-`/injected-tools/opencode`, so configuring both would make the active version
-depend on which injector runs last. To switch an existing v1 injection to v2:
+Select one OpenCode stream per workspace. All injectors write
+`/injected-tools/opencode`, so configuring two would make the active version
+depend on which injector runs last. To switch an existing v1 injection to v2,
+remove whichever v1 entry is configured:
 
 ```bash
-inject-tool remove opencode
+inject-tool remove opencode     # canonical v1 entry
+# or: inject-tool remove opencode-v1  # explicit v1 entry
+
 # After the workspace restarts:
 inject-tool opencode-v2
 # After the workspace restarts:
@@ -36,7 +39,7 @@ opencode --version
 ```
 
 For dashboard-managed injection, deselect the v1 tool when selecting v2.
-Both registry entries probe the same executable; use the Status column in
+All registry entries probe the same executable; use the Status column in
 `inject-tool list` to identify the configured stream. Hot injection also
 replaces this shared executable and does not change the configured stream;
 use the regular injection flow for a persistent switch.
