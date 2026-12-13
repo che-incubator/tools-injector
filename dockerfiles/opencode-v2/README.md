@@ -1,8 +1,10 @@
 # OpenCode v2 injector
 
 UBI10-based init container containing the OpenCode v2 CLI for amd64 and arm64.
-This is a temporary, explicit v2 option alongside the maintained `opencode` v1
-entry, tracked in [issue #244](https://github.com/che-incubator/tools-injector/issues/244).
+This is a temporary entry: the canonical
+[`opencode`](../opencode/README.md) injector now tracks v2, and this image is
+retired in [issue #266](https://github.com/che-incubator/tools-injector/issues/266).
+Prefer the canonical image; this entry remains only for pinned rollback.
 
 ## Usage
 
@@ -26,17 +28,23 @@ do not need an executable-name change. For a Dev Spaces AI tool registry, use
 Select one OpenCode stream per workspace. All injectors write
 `/injected-tools/opencode`, so configuring two would make the active version
 depend on which injector runs last. To switch an existing v1 injection to v2,
-remove whichever v1 entry is configured:
+remove the configured v1 entry first. Which entry that is depends on how v1 was
+injected:
 
 ```bash
-inject-tool remove opencode     # canonical v1 entry
-# or: inject-tool remove opencode-v1  # explicit v1 entry
+# v1 was injected through the explicit opencode-v1 entry:
+inject-tool remove opencode-v1
+# or, if the canonical opencode entry is pinned to a v1 tag:
+inject-tool remove opencode
 
 # After the workspace restarts:
-inject-tool opencode-v2
+inject-tool opencode            # canonical v2 image
 # After the workspace restarts:
 opencode --version
 ```
+
+For a declarative devfile, update the `opencode-injector` image reference to
+`opencode:next` (or a v2 digest) instead of re-injecting.
 
 For dashboard-managed injection, deselect the v1 tool when selecting v2.
 All registry entries probe the same executable; use the Status column in
@@ -79,10 +87,12 @@ setup automatically.
 ## Releases and updates
 
 - Current pin: see [`VERSION`](VERSION).
-- `opencode:next` stays on v1; `opencode-v2:next` follows v2.
-- The existing build workflows publish `pr-NUMBER`, `bump-v2.X.Y`, and `next`
-  tags under the separate `quay.io/che-incubator/tools-injector/opencode-v2`
-  image name. Use a published version-specific bump tag or digest when pinning.
+- The canonical `opencode:next` now follows v2; `opencode-v2:next` remains for
+  this temporary entry until retirement (#266).
+- The existing build workflows publish `pr-NUMBER` and `next` tags under the
+  separate `quay.io/che-incubator/tools-injector/opencode-v2` image name. Use a
+  published tag or digest when pinning; the canonical `opencode` image is the
+  forward path.
 - Update discovery filters non-draft, non-prerelease GitHub releases by major
   version and selects the highest numeric version. It does not rely on GitHub's
   `Latest` designation, which can point at any maintained major (upstream moved it to v2 in December 2026).
@@ -154,22 +164,17 @@ including plugin and server API changes, before using v2 with existing state.
 V2 supports existing v1 configuration; conversion to native v2 format is optional.
 Do not point v1 at configuration converted to the native v2 format.
 
-The transition trigger — upstream marking a stable v2 release as GitHub's
-`Latest` — fired in December 2026 (v2.5.1). Track the transition and retirement in
-[issue #244](https://github.com/che-incubator/tools-injector/issues/244):
+The transition is tracked in
+[issue #263](https://github.com/che-incubator/tools-injector/issues/263).
+The canonical [`opencode`](../opencode/README.md) entry now tracks v2, so use it
+instead of this temporary image. This directory, its registry entry, Makefile
+target, and workflow registration are retired in
+[issue #266](https://github.com/che-incubator/tools-injector/issues/266).
+Published `opencode-v2` tags remain available for pinned consumers and rollback;
+only the build and registration surface is retired.
 
-1. Announce the canonical `opencode` stream's move to v2, update its version
-   discovery and pins, and publish and verify its v2 image.
-2. Update the registry examples and consumer guidance to use the canonical image;
-   the command remains `opencode`. Document how v1 consumers can keep a pinned
-   v1 image and how v2 consumers migrate from the temporary image.
-3. Once the canonical image and migration guidance are available, retire the
-   temporary directory, registry entry, Makefile target registration, and update
-   workflow registrations together. Keep already published version-specific
-   images available for pinned consumers and rollback.
-
-The upstream `Latest` change starts this explicit migration; it does not
-automatically switch existing v1 users or delete the temporary image.
+Migration and backup steps live in the
+[canonical injector README](../opencode/README.md#back-up-before-switching).
 
 ## Notes
 

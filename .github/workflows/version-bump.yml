@@ -57,18 +57,19 @@ jobs:
       fail-fast: false
       matrix:
         tool:
+          # Canonical stream tracks v2 since #265; v1 lives in the explicit opencode-v1 entry.
           - name: opencode
             source: github
             repo: anomalyco/opencode
             arg_name: OPENCODE_VERSION
-            release_major: '1'
-          # Explicit home for the v1 stream (see #264); the canonical opencode entry moves to v2 in #265.
+            release_major: '2'
+          # Explicit home for the v1 stream (see #264).
           - name: opencode-v1
             source: github
             repo: anomalyco/opencode
             arg_name: OPENCODE_V1_VERSION
             release_major: '1'
-          # GitHub's Latest can point at any maintained major (it moved to v2 in Dec 2026); per-major discovery does not depend on it.
+          # Temporary entry retired in #266. GitHub's Latest can point at any maintained major (it moved to v2 in Dec 2026); per-major discovery does not depend on it.
           - name: opencode-v2
             source: github
             repo: anomalyco/opencode
