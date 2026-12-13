@@ -704,7 +704,12 @@ def main():
         validate_tools(args.tools)
         cmd_inject(args.tools, args.hot)
     elif args.command == "remove":
-        validate_tools(args.tools)
+        # Non-hot removal locates components by name, so it must also accept
+        # tools retired from the registry (e.g. opencode-v2) to clean up
+        # existing injections. Hot removal needs registry metadata for the
+        # binary path and stays restricted to registered tools.
+        if args.hot:
+            validate_tools(args.tools)
         cmd_remove(args.tools, args.hot)
 
 
