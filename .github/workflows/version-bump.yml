@@ -171,9 +171,12 @@ jobs:
             TAG=$(printf '%s\n' "$TAGS" | grep -E "$SHAPE" | sort -V | tail -n 1) || true
             # A newest release whose tag changes shape (no v prefix, four components,
             # a -hotfix suffix) is dropped while an older conforming tag still exists,
-            # so the channel freezes silently. Warn when the newest major-bound tag is
-            # not in vMAJOR.MINOR.PATCH form.
-            NEWEST=$(printf '%s\n' "$TAGS" | grep -E "^v?${RELEASE_MAJOR}[.]" | head -n 1) || true
+            # so the channel freezes silently. Compare numerically (API order can put a
+            # republished maintenance release first) and warn when the highest
+            # major-bound tag is not in vMAJOR.MINOR.PATCH form.
+            NEWEST=$(printf '%s\n' "$TAGS" | grep -E "^v?${RELEASE_MAJOR}[.]" \
+              | awk '{ v = $0; sub(/^v/, "", v); print v "\t" $0 }' \
+              | sort -V -k1,1 | tail -n 1 | cut -f2-) || true
             if [ -n "$NEWEST" ] && [[ ! "$NEWEST" =~ $SHAPE ]]; then
               echo "::warning::Newest stable ${{ matrix.tool.repo }} release for major ${RELEASE_MAJOR} is '${NEWEST}', which is not in v${RELEASE_MAJOR}.MINOR.PATCH form; discovery keeps the newest conforming tag"
             fi
