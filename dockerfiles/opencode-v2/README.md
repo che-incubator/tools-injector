@@ -131,7 +131,9 @@ mount, change `backup_parent` accordingly.
 Record the printed backup path and any XDG or custom configuration paths used;
 shell variables do not survive the injection restart. Back up other projects'
 OpenCode configuration separately if you will use v2 there too. Keep the backup
-private: the data directory can contain provider credentials.
+private: the data directory can contain provider credentials. If the backup
+location is inside a git working tree, add `.opencode-backups/` to `.gitignore`
+so the backup and its credentials are not committed.
 
 To return to v1 after v2 has changed configuration or state, stop all OpenCode
 processes, preserve the current v2 files separately, and restore the saved
@@ -165,6 +167,12 @@ The transition trigger — upstream marking a stable v2 release as GitHub's
 
 The upstream `Latest` change starts this explicit migration; it does not
 automatically switch existing v1 users or delete the temporary image.
+
+## Notes
+
+- The injected binary is glibc-linked: the workspace image must be glibc based
+  (UBI/RHEL), not Alpine/musl. An Alpine workspace accepts the injection and then
+  fails with a dynamic-linker error.
 
 ## Local build
 
