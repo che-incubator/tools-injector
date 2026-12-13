@@ -11,7 +11,9 @@ ARG TARGETARCH
 RUN apk add --no-cache curl tar gzip
 
 # Keep grep as a separate step: no matching checksum entry returns a nonzero
-# status, so the && chain fails the build before sha256sum runs.
+# status, so the && chain fails the build before sha256sum runs. The pattern is
+# end-anchored so a sibling asset such as opencode-linux-${ARCH}.tar.gz.sig
+# cannot add a second line that sha256sum -c would fail on.
 RUN set -e && \
     case "${TARGETARCH}" in \
       amd64) ARCH="x64" ;; \
@@ -23,7 +25,7 @@ RUN set -e && \
       "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_V2_VERSION}/opencode-linux-${ARCH}.tar.gz" && \
     curl -fsSL --retry 3 --retry-delay 5 -O \
       "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_V2_VERSION}/SHA256SUMS" && \
-    grep " opencode-linux-${ARCH}.tar.gz" SHA256SUMS > opencode.sha256 && \
+    grep -E "opencode-linux-${ARCH}\.tar\.gz$" SHA256SUMS > opencode.sha256 && \
     sha256sum -c opencode.sha256 && \
     tar -xzf "opencode-linux-${ARCH}.tar.gz" -C /tmp && \
     mv /tmp/opencode /usr/local/bin/opencode && \

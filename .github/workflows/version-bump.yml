@@ -165,9 +165,18 @@ jobs:
             fi
             # Latest can intentionally point to another maintained major. Filter stable
             # vMAJOR.MINOR.PATCH releases, including older pages, then sort numerically.
-            TAG=$(gh api --paginate "repos/${{ matrix.tool.repo }}/releases?per_page=100" \
-              --jq ".[] | select(.draft == false and .prerelease == false) | .tag_name | select(test(\"^v${RELEASE_MAJOR}[.][0-9]+[.][0-9]+$\"))" \
-              | sort -V | tail -n 1)
+            TAGS=$(gh api --paginate "repos/${{ matrix.tool.repo }}/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+            SHAPE="^v${RELEASE_MAJOR}[.][0-9]+[.][0-9]+$"
+            TAG=$(printf '%s\n' "$TAGS" | grep -E "$SHAPE" | sort -V | tail -n 1) || true
+            # A newest release whose tag changes shape (no v prefix, four components,
+            # a -hotfix suffix) is dropped while an older conforming tag still exists,
+            # so the channel freezes silently. Warn when the newest major-bound tag is
+            # not in vMAJOR.MINOR.PATCH form.
+            NEWEST=$(printf '%s\n' "$TAGS" | grep -E "^v?${RELEASE_MAJOR}[.]" | head -n 1) || true
+            if [ -n "$NEWEST" ] && [[ ! "$NEWEST" =~ $SHAPE ]]; then
+              echo "::warning::Newest stable ${{ matrix.tool.repo }} release for major ${RELEASE_MAJOR} is '${NEWEST}', which is not in v${RELEASE_MAJOR}.MINOR.PATCH form; discovery keeps the newest conforming tag"
+            fi
           else
             TAG=$(gh api "repos/${{ matrix.tool.repo }}/releases/latest" --jq '.tag_name')
           fi
