@@ -339,7 +339,7 @@
       "pattern": "init",
       "src": "/usr/local/bin/codex",
       "binary": "codex",
-      "version": "0.174.0",
+      "version": "0.177.4",
       "injector": {
         "memoryLimit": "64Mi"
       },
