@@ -274,7 +274,7 @@
       "pattern": "init",
       "src": "/usr/local/bin/gh",
       "binary": "gh",
-      "version": "2.106.1",
+      "version": "2.107.0",
       "injector": {
         "memoryLimit": "64Mi"
       },
