@@ -241,7 +241,7 @@
       "pattern": "init",
       "src": "/usr/local/bin/tmux",
       "binary": "tmux",
-      "version": "3.8",
+      "version": "3.8a",
       "versionCommand": ["tmux", "-V"],
       "injector": {
         "memoryLimit": "64Mi"
