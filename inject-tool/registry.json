@@ -112,7 +112,7 @@
       "pattern": "init",
       "src": "/usr/local/bin/claude",
       "binary": "claude",
-      "version": "2.1.339",
+      "version": "2.1.347",
       "injector": {
         "memoryLimit": "64Mi"
       },
