@@ -80,7 +80,7 @@
       "pattern": "init",
       "src": "/usr/local/bin/goose",
       "binary": "goose",
-      "version": "v1.62.0",
+      "version": "v1.63.0",
       "injector": {
         "memoryLimit": "64Mi"
       },
