@@ -263,8 +263,23 @@ users:
 
 
 def test_get_token_colon_separated_kubeconfig(tmp_path, monkeypatch, sa_token_file):
-    a = _write(tmp_path, "a", KC_TWO_USERS)
-    b = _write(tmp_path, "b", "current-context: other\n")
+    a = _write(tmp_path, "a", """current-context: prod
+contexts:
+- name: prod
+  context:
+    user: bob
+- name: dev
+  context:
+    user: alice
+""")
+    b = _write(tmp_path, "b", """users:
+- name: bob
+  user:
+    token: bob-token
+- name: alice
+  user:
+    token: alice-token
+""")
     monkeypatch.setenv("KUBECONFIG", os.pathsep.join([a, b]))
     assert inject_tool.get_token() == "bob-token"
 
