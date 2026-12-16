@@ -1,7 +1,6 @@
 """Tests for inject-tool kubeconfig token resolution (issue #250)."""
 import importlib.util
 import os
-import sys
 
 import pytest
 
@@ -207,6 +206,14 @@ def test_resolver_skips_missing_files(tmp_path):
 def test_resolver_only_missing_files_returns_none(tmp_path):
     missing = str(tmp_path / "missing")
     assert inject_tool._kubeconfig_token([missing]) is None
+
+
+def test_resolver_skips_non_utf8_file(tmp_path):
+    bad = tmp_path / "bad.yaml"
+    bad.write_bytes(b"current-context: \xff\xfe\x00")
+    good = _write(tmp_path, "good.yaml", KC_TWO_USERS)
+    assert inject_tool._kubeconfig_token([str(bad), good]) == "bob-token"
+    assert inject_tool._kubeconfig_token([str(bad)]) is None
 
 
 SA = "fake-sa-token\n"

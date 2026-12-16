@@ -205,9 +205,9 @@ def _merged_kubeconfig(paths):
         if not os.path.isfile(path):
             continue
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 text = f.read()
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             continue
         cfg = _parse_kubeconfig_yaml(text)
         if cfg is None:
