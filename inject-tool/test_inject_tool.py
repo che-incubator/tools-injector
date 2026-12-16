@@ -166,3 +166,44 @@ def test_resolver_merge_first_file_wins_for_users(tmp_path):
 def test_resolver_empty_token_is_unusable(tmp_path):
     kc = _write(tmp_path, "config", KC_TWO_USERS.replace("bob-token", ""))
     assert inject_tool._kubeconfig_token([kc]) is None
+
+def test_resolver_current_context_falls_through_files(tmp_path):
+    a = _write(tmp_path, "a", "users:\n- name: bob\n  user:\n    token: bob-token\n")
+    b = _write(tmp_path, "b", """current-context: prod
+contexts:
+- name: prod
+  context:
+    user: bob
+""")
+    assert inject_tool._kubeconfig_token([a, b]) == "bob-token"
+
+def test_resolver_contexts_shadow_first_file_wins(tmp_path):
+    a = _write(tmp_path, "a", """contexts:
+- name: prod
+  context:
+    user: alice
+users:
+- name: alice
+  user:
+    token: alice-token
+""")
+    b = _write(tmp_path, "b", """current-context: prod
+contexts:
+- name: prod
+  context:
+    user: bob
+users:
+- name: bob
+  user:
+    token: bob-token
+""")
+    assert inject_tool._kubeconfig_token([a, b]) == "alice-token"
+
+def test_resolver_skips_missing_files(tmp_path):
+    missing = str(tmp_path / "missing")
+    valid = _write(tmp_path, "config", KC_TWO_USERS)
+    assert inject_tool._kubeconfig_token([missing, valid]) == "bob-token"
+
+def test_resolver_only_missing_files_returns_none(tmp_path):
+    missing = str(tmp_path / "missing")
+    assert inject_tool._kubeconfig_token([missing]) is None
