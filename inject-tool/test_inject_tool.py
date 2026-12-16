@@ -207,3 +207,70 @@ def test_resolver_skips_missing_files(tmp_path):
 def test_resolver_only_missing_files_returns_none(tmp_path):
     missing = str(tmp_path / "missing")
     assert inject_tool._kubeconfig_token([missing]) is None
+
+
+SA = "fake-sa-token\n"
+
+
+@pytest.fixture
+def sa_token_file(tmp_path, monkeypatch):
+    p = tmp_path / "sa-token"
+    p.write_text(SA)
+    monkeypatch.setattr(inject_tool, "SA_TOKEN", str(p))
+    return p
+
+
+def test_get_token_two_users_uses_current_context(tmp_path, monkeypatch, sa_token_file):
+    kc = _write(tmp_path, "config", KC_TWO_USERS)
+    monkeypatch.setenv("KUBECONFIG", kc)
+    assert inject_tool.get_token() == "bob-token"
+
+
+def test_get_token_sa_fallback_when_kubeconfig_token_missing(tmp_path, monkeypatch, sa_token_file):
+    kc = _write(tmp_path, "config", KC_TWO_USERS.replace("token: bob-token\n", "", 1))
+    monkeypatch.setenv("KUBECONFIG", kc)
+    assert inject_tool.get_token() == SA.strip()
+
+
+def test_get_token_sa_fallback_when_kubeconfig_missing(tmp_path, monkeypatch, sa_token_file):
+    monkeypatch.setenv("KUBECONFIG", str(tmp_path / "does-not-exist"))
+    assert inject_tool.get_token() == SA.strip()
+
+
+def test_get_token_sa_fallback_when_current_context_missing(tmp_path, monkeypatch, sa_token_file):
+    kc = _write(tmp_path, "config", "users:\n- name: bob\n  user:\n    token: t\n")
+    monkeypatch.setenv("KUBECONFIG", kc)
+    assert inject_tool.get_token() == SA.strip()
+
+
+def test_get_token_falls_back_to_sa_when_user_has_only_auth_provider(tmp_path, monkeypatch, sa_token_file):
+    text = """current-context: prod
+contexts:
+- name: prod
+  context:
+    user: bob
+users:
+- name: bob
+  user:
+    auth-provider:
+      config:
+        id-token: abc123
+        refresh-token: def456
+"""
+    kc = _write(tmp_path, "config", text)
+    monkeypatch.setenv("KUBECONFIG", kc)
+    assert inject_tool.get_token() == SA.strip()
+
+
+def test_get_token_colon_separated_kubeconfig(tmp_path, monkeypatch, sa_token_file):
+    a = _write(tmp_path, "a", KC_TWO_USERS)
+    b = _write(tmp_path, "b", "current-context: other\n")
+    monkeypatch.setenv("KUBECONFIG", os.pathsep.join([a, b]))
+    assert inject_tool.get_token() == "bob-token"
+
+
+def test_get_token_no_kubeconfig_no_sa_dies(tmp_path, monkeypatch):
+    monkeypatch.setenv("KUBECONFIG", str(tmp_path / "nope"))
+    monkeypatch.setattr(inject_tool, "SA_TOKEN", str(tmp_path / "no-sa"))
+    with pytest.raises(SystemExit):
+        inject_tool.get_token()

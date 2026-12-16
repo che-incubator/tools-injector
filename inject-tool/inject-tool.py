@@ -270,20 +270,17 @@ SA_TOKEN = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 
 
 def get_token():
-    kubeconfig = os.environ.get("KUBECONFIG", os.path.expanduser("~/.kube/config"))
-    if os.path.isfile(kubeconfig):
-        with open(kubeconfig) as f:
-            for line in f:
-                if "token:" in line:
-                    token = line.split("token:")[-1].strip()
-                    if token:
-                        return token
+    kubeconfig_env = os.environ.get("KUBECONFIG")
+    paths = kubeconfig_env.split(os.pathsep) if kubeconfig_env else [os.path.expanduser("~/.kube/config")]
+    token = _kubeconfig_token(paths)
+    if token:
+        return token
 
     if os.path.isfile(SA_TOKEN):
         with open(SA_TOKEN) as f:
             return f.read().strip()
 
-    die(f"Could not find auth token. No kubeconfig at {kubeconfig} and no service account token.")
+    die(f"Could not find auth token. No usable token in kubeconfig ({kubeconfig_env or '~/.kube/config'}) and no service account token.")
 
 
 def api_url():
