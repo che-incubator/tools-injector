@@ -83,3 +83,86 @@ def test_parse_skips_full_line_comments():
 def test_parse_sequence_plain_scalar_with_url():
     cfg = inject_tool._parse_kubeconfig_yaml("hosts:\n- https://x.io\n")
     assert cfg["hosts"] == ["https://x.io"]
+
+
+def _write(tmp_path, name, text):
+    p = tmp_path / name
+    p.write_text(text)
+    return str(p)
+
+
+KC_TWO_USERS = """current-context: prod
+contexts:
+- name: prod
+  context:
+    user: bob
+- name: dev
+  context:
+    user: alice
+users:
+- name: alice
+  user:
+    token: alice-token
+- name: bob
+  user:
+    token: bob-token
+"""
+
+def test_resolver_picks_token_of_current_context_user(tmp_path):
+    kc = _write(tmp_path, "config", KC_TWO_USERS)
+    assert inject_tool._kubeconfig_token([kc]) == "bob-token"
+
+def test_resolver_ignores_non_user_token_keys(tmp_path):
+    text = """current-context: prod
+contexts:
+- name: prod
+  context:
+    user: bob
+users:
+- name: bob
+  user:
+    auth-provider:
+      config:
+        id-token: should-not-match
+        refresh-token: should-not-match
+"""
+    kc = _write(tmp_path, "config", text)
+    assert inject_tool._kubeconfig_token([kc]) is None
+
+def test_resolver_ignores_nested_auth_provider_tokens(tmp_path):
+    text = """current-context: prod
+contexts:
+- name: prod
+  context:
+    user: bob
+users:
+- name: bob
+  user:
+    auth-provider:
+      config:
+        token: nested-decoy
+    token: real-token
+"""
+    kc = _write(tmp_path, "config", text)
+    assert inject_tool._kubeconfig_token([kc]) == "real-token"
+
+def test_resolver_quoted_token(tmp_path):
+    kc = _write(tmp_path, "config", KC_TWO_USERS.replace("bob-token", '"quoted-bob"'))
+    assert inject_tool._kubeconfig_token([kc]) == "quoted-bob"
+
+def test_resolver_colon_separated_first_file_wins(tmp_path):
+    a = _write(tmp_path, "a", KC_TWO_USERS)                      # current-context: prod → bob-token
+    b = _write(tmp_path, "b", KC_TWO_USERS.replace("prod", "dev", 1))
+    assert inject_tool._kubeconfig_token([a, b]) == "bob-token"  # a wins
+
+def test_resolver_merge_first_file_wins_for_users(tmp_path):
+    a = _write(tmp_path, "a", "users:\n- name: bob\n  user:\n    auth-provider:\n      config:\n        id-token: nope\n")
+    b = _write(tmp_path, "b", KC_TWO_USERS)
+    # 'a' defines current-context? No — a has no current-context, so b's applies (first-file-wins per key,
+    # missing keys fall through to later files). b's bob lacks... no: b HAS bob-token, but a already won
+    # the 'bob' user slot → no token.
+    assert inject_tool._kubeconfig_token([a, b]) is None
+
+def test_resolver_empty_token_is_unusable(tmp_path):
+    kc = _write(tmp_path, "config", KC_TWO_USERS.replace("bob-token", ""))
+    assert inject_tool._kubeconfig_token([kc]) is None

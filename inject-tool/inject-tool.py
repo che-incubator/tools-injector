@@ -192,6 +192,76 @@ def _parse_kubeconfig_yaml(text):
         return None
 
 
+def _merged_kubeconfig(paths):
+    """Merge colon-separated kubeconfig files with kubectl semantics.
+
+    current-context is first-file-wins per key (missing keys fall through
+    to later files); contexts/users entries merge by name with the first
+    occurrence winning. Returns None when no readable file parses.
+    """
+    merged = {"current-context": None, "contexts": {}, "users": {}}
+    parsed_any = False
+    for path in paths:
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path) as f:
+                text = f.read()
+        except OSError:
+            continue
+        cfg = _parse_kubeconfig_yaml(text)
+        if cfg is None:
+            continue
+        parsed_any = True
+        if merged["current-context"] is None and cfg.get("current-context") is not None:
+            merged["current-context"] = cfg["current-context"]
+        for section in ("contexts", "users"):
+            entries = cfg.get(section)
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if isinstance(entry, dict) and entry.get("name") is not None:
+                    merged[section].setdefault(entry["name"], entry)
+    return merged if parsed_any else None
+
+
+def _kubeconfig_token(kubeconfigs):
+    """Resolve the token of the user the current-context points at.
+
+    Walks current-context -> context.user -> user.token across the merged
+    kubeconfig files. Returns the token string, or None when anything in
+    the chain is missing, unparseable, or empty. Never raises.
+    """
+    try:
+        merged = _merged_kubeconfig(kubeconfigs)
+        if merged is None:
+            return None
+        ctx_name = merged["current-context"]
+        if not ctx_name:
+            return None
+        context_entry = merged["contexts"].get(ctx_name)
+        if not isinstance(context_entry, dict):
+            return None
+        context = context_entry.get("context")
+        if not isinstance(context, dict):
+            return None
+        user_name = context.get("user")
+        if not user_name:
+            return None
+        user_entry = merged["users"].get(user_name)
+        if not isinstance(user_entry, dict):
+            return None
+        user = user_entry.get("user")
+        if not isinstance(user, dict):
+            return None
+        token = user.get("token")
+        if not isinstance(token, str) or not token.strip():
+            return None
+        return token.strip()
+    except Exception:
+        return None
+
+
 # ============================================================================
 # Kubernetes API
 # ============================================================================
