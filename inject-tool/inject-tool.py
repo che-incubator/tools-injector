@@ -98,7 +98,7 @@ def _kubeconfig_scalar(raw):
     return raw
 
 
-def _parse_kubeconfig_yaml(text: str) -> dict | None:
+def _parse_kubeconfig_yaml(text):
     """Parse the kubeconfig block-mapping subset of YAML.
 
     Returns a nested dict (lists for sequences), or None when a structural
@@ -143,7 +143,7 @@ def _parse_kubeconfig_yaml(text: str) -> dict | None:
                 offset = re.match(r"-( *)", rest).end()
                 content = rest[offset:]
                 content_indent = indent + offset
-                entry_match = re.match(r"^([A-Za-z0-9_.-]+):\s*(.*)$", content)
+                entry_match = re.match(r"^([A-Za-z0-9_.-]+):(?:\s+(.*))?$", content)
                 if entry_match:
                     entry = {}
                     target.append(entry)

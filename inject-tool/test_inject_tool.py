@@ -78,3 +78,8 @@ def test_parse_skips_full_line_comments():
     text = "# header\ncurrent-context: prod\n# outro\n"
     cfg = inject_tool._parse_kubeconfig_yaml(text)
     assert cfg["current-context"] == "prod"
+
+
+def test_parse_sequence_plain_scalar_with_url():
+    cfg = inject_tool._parse_kubeconfig_yaml("hosts:\n- https://x.io\n")
+    assert cfg["hosts"] == ["https://x.io"]
