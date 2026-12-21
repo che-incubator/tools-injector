@@ -16,7 +16,7 @@
       "pattern": "init",
       "src": "/usr/local/bin/opencode",
       "binary": "opencode",
-      "version": "v2.5.1",
+      "version": "v2.6.6",
       "injector": {
         "memoryLimit": "64Mi"
       },
