@@ -1,4 +1,4 @@
-ARG OPENCODE_VERSION=v2.5.1
+ARG OPENCODE_VERSION=v2.6.6
 
 # Stage 1: Download and extract OpenCode v2.
 # Use Alpine because UBI10's x86-64-v3 requirement prevents QEMU cross-builds
