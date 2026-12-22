@@ -371,7 +371,7 @@
       "pattern": "init",
       "src": "/usr/local/bin/uv",
       "binary": "uv",
-      "version": "0.13.13",
+      "version": "0.14.0",
       "injector": {
         "memoryLimit": "64Mi"
       },
