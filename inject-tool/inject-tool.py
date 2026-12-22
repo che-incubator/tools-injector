@@ -83,6 +83,185 @@ def validate_env():
             die(f"{var} not set. Are you running inside a Che workspace?")
 
 
+def _kubeconfig_scalar(raw):
+    """Normalize a YAML scalar: strip surrounding spaces and matching quotes."""
+    if raw is None:
+        return None
+    raw = raw.strip()
+    if not raw:
+        return None
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        inner = raw[1:-1]
+        if raw[0] == '"':
+            inner = re.sub(r"\\(.)", r"\1", inner)
+        return inner
+    return raw
+
+
+def _parse_kubeconfig_yaml(text):
+    """Parse the kubeconfig block-mapping subset of YAML.
+
+    Returns a nested dict (lists for sequences), or None when a structural
+    line cannot be parsed. Supports mappings, sequences, nested blocks,
+    quoted scalars, and full-line comments — the shapes kubectl-written
+    kubeconfigs use. Tabs are rejected.
+    """
+    try:
+        root = {}
+        stack = [(-1, root)]  # (indent, container) frames; root is implicit
+        pending = None  # (indent, key, container) of last key with empty value
+
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            if line.lstrip(" ").startswith("#"):
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            rest = line.lstrip(" ")
+            if rest.startswith("\t"):
+                return None
+
+            if rest.startswith("- ") or rest == "-":
+                # Sequence entry. Accept both list styles: `- ` at the same
+                # indent as the parent key (kubectl) and indented under it.
+                while len(stack) > 1 and stack[-1][0] > indent:
+                    stack.pop()
+                top_indent, top = stack[-1]
+                if top_indent == indent and isinstance(top, list):
+                    target = top
+                elif (isinstance(top, dict) and pending is not None
+                      and pending[2] is top and indent >= pending[0]):
+                    key = pending[1]
+                    target = top[key] if isinstance(top.get(key), list) else []
+                    top[key] = target
+                    stack.append((indent, target))
+                    pending = None
+                else:
+                    return None
+                # Content after "- ": either a mapping starting inline
+                # (`- name: x`) or a plain scalar (`- x`).
+                offset = re.match(r"-( *)", rest).end()
+                content = rest[offset:]
+                content_indent = indent + offset
+                entry_match = re.match(r"^([A-Za-z0-9_.-]+):(?:\s+(.*))?$", content)
+                if entry_match:
+                    entry = {}
+                    target.append(entry)
+                    stack.append((content_indent, entry))
+                    key = entry_match.group(1)
+                    value = _kubeconfig_scalar(entry_match.group(2))
+                    entry[key] = value
+                    if value is None:
+                        pending = (content_indent, key, entry)
+                else:
+                    target.append(_kubeconfig_scalar(content))
+                continue
+
+            # Mapping line: key, key: value, or key: (empty value).
+            line_match = re.match(r"^([A-Za-z0-9_.-]+):(?:\s+(.*))?$", rest)
+            if not line_match:
+                return None
+            while len(stack) > 1 and (
+                stack[-1][0] > indent
+                or (stack[-1][0] == indent and isinstance(stack[-1][1], list))
+            ):
+                stack.pop()
+            top_indent, top = stack[-1]
+            if not isinstance(top, dict):
+                return None
+            if top_indent < indent:
+                # Deeper than any frame: this line opens the value of the
+                # pending key as a nested dict.
+                if pending is not None and pending[2] is top and indent > pending[0]:
+                    child = {}
+                    top[pending[1]] = child
+                    stack.append((indent, child))
+                    pending = None
+                    top = child
+                elif not (len(stack) == 1 and indent == 0):
+                    return None
+            key = line_match.group(1)
+            value = _kubeconfig_scalar(line_match.group(2))
+            top[key] = value
+            if value is None:
+                pending = (indent, key, top)
+            else:
+                pending = None
+        return root
+    except (IndexError, ValueError, TypeError):
+        return None
+
+
+def _merged_kubeconfig(paths):
+    """Merge colon-separated kubeconfig files with kubectl semantics.
+
+    current-context is first-file-wins per key (missing keys fall through
+    to later files); contexts/users entries merge by name with the first
+    occurrence winning. Returns None when no readable file parses.
+    """
+    merged = {"current-context": None, "contexts": {}, "users": {}}
+    parsed_any = False
+    for path in paths:
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        cfg = _parse_kubeconfig_yaml(text)
+        if cfg is None:
+            continue
+        parsed_any = True
+        if merged["current-context"] is None and cfg.get("current-context") is not None:
+            merged["current-context"] = cfg["current-context"]
+        for section in ("contexts", "users"):
+            entries = cfg.get(section)
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if isinstance(entry, dict) and entry.get("name") is not None:
+                    merged[section].setdefault(entry["name"], entry)
+    return merged if parsed_any else None
+
+
+def _kubeconfig_token(kubeconfigs):
+    """Resolve the token of the user the current-context points at.
+
+    Walks current-context -> context.user -> user.token across the merged
+    kubeconfig files. Returns the token string, or None when anything in
+    the chain is missing, unparseable, or empty. Never raises.
+    """
+    try:
+        merged = _merged_kubeconfig(kubeconfigs)
+        if merged is None:
+            return None
+        ctx_name = merged["current-context"]
+        if not ctx_name:
+            return None
+        context_entry = merged["contexts"].get(ctx_name)
+        if not isinstance(context_entry, dict):
+            return None
+        context = context_entry.get("context")
+        if not isinstance(context, dict):
+            return None
+        user_name = context.get("user")
+        if not user_name:
+            return None
+        user_entry = merged["users"].get(user_name)
+        if not isinstance(user_entry, dict):
+            return None
+        user = user_entry.get("user")
+        if not isinstance(user, dict):
+            return None
+        token = user.get("token")
+        if not isinstance(token, str) or not token.strip():
+            return None
+        return token.strip()
+    except Exception:
+        return None
+
+
 # ============================================================================
 # Kubernetes API
 # ============================================================================
@@ -91,20 +270,17 @@ SA_TOKEN = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 
 
 def get_token():
-    kubeconfig = os.environ.get("KUBECONFIG", os.path.expanduser("~/.kube/config"))
-    if os.path.isfile(kubeconfig):
-        with open(kubeconfig) as f:
-            for line in f:
-                if "token:" in line:
-                    token = line.split("token:")[-1].strip()
-                    if token:
-                        return token
+    kubeconfig_env = os.environ.get("KUBECONFIG")
+    paths = kubeconfig_env.split(os.pathsep) if kubeconfig_env else [os.path.expanduser("~/.kube/config")]
+    token = _kubeconfig_token(paths)
+    if token:
+        return token
 
     if os.path.isfile(SA_TOKEN):
         with open(SA_TOKEN) as f:
             return f.read().strip()
 
-    die(f"Could not find auth token. No kubeconfig at {kubeconfig} and no service account token.")
+    die(f"Could not find auth token. No usable token in kubeconfig ({kubeconfig_env or '~/.kube/config'}) and no service account token.")
 
 
 def api_url():
