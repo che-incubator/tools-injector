@@ -439,7 +439,7 @@
       "pattern": "bundle",
       "src": "/opt/lola",
       "binary": "lola",
-      "version": "0.7.1",
+      "version": "0.8.0",
       "injector": {
         "memoryLimit": "64Mi"
       },

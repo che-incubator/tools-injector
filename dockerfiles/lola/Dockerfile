@@ -5,7 +5,7 @@
 # form) and builds this image with them before opening the PR, and pr.yml
 # (check-registry-versions) fails on manual drift.
 # lola-ai requires Python >= 3.13.
-ARG LOLA_VERSION=0.7.1
+ARG LOLA_VERSION=0.8.0
 # python3's PBS pins (rewritten by the python3 bump)
 ARG PYTHON_VERSION=3.13.18
 ARG PYTHON_PBS_RELEASE=20261026
