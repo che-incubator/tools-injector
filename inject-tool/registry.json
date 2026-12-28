@@ -145,7 +145,7 @@
       "pattern": "bundle",
       "src": "/opt/kilocode",
       "binary": "kilo",
-      "version": "7.10.0",
+      "version": "7.11.3",
       "injector": {
         "memoryLimit": "64Mi"
       },

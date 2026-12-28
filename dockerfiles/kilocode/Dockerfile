@@ -1,4 +1,4 @@
-ARG KILOCODE_VERSION=7.10.0
+ARG KILOCODE_VERSION=7.11.3
 
 # Stage 1: Install kilocode with Node.js
 FROM node:22-slim AS builder
