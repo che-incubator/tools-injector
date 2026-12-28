@@ -209,7 +209,7 @@
       "pattern": "bundle",
       "src": "/opt/cursor-cli",
       "binary": "agent",
-      "version": "2026.12.15-99da7c2",
+      "version": "2026.12.23-045d656",
       "injector": {
         "memoryLimit": "64Mi"
       },
